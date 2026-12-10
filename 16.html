@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>战争前线 · War Front</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:radial-gradient(circle at 50% 0%,#0d1524 0%,#05070b 70%);
+  color:#c3d2e3;font-family:"Microsoft YaHei","PingFang SC",sans-serif;
+  display:flex;justify-content:center;padding:14px;min-height:100vh;
+}
+#app{display:flex;gap:14px;align-items:flex-start}
+#stage{position:relative;flex:0 0 auto}
+canvas{display:block;border:1px solid #24304a;border-radius:6px;background:#0a0e16;cursor:crosshair;max-width:100%;height:auto;box-shadow:0 0 40px rgba(30,70,140,.25)}
+#panel{width:340px;flex:0 0 auto;display:flex;flex-direction:column;gap:9px;max-height:calc(100vh - 28px);overflow-y:auto;padding-right:4px}
+#panel::-webkit-scrollbar{width:6px}
+#panel::-webkit-scrollbar-thumb{background:#24304a;border-radius:3px}
+.card{background:#0d141f;border:1px solid #1c2739;border-radius:8px;padding:9px 10px}
+h1{font-size:17px;letter-spacing:3px;color:#7fb8ff;margin-bottom:6px;font-weight:700}
+.ctitle{font-size:12px;color:#5d7392;letter-spacing:2px;margin-bottom:7px;border-left:3px solid #2f4a72;padding-left:6px}
+.row{display:flex;justify-content:space-between;font-size:12.5px;color:#8298b3;padding:2px 0}
+.row b{color:#dce8f7}
+.pt{color:#ffcc66!important}
+.good{color:#4a9eff!important}
+.bad{color:#ff5a5a!important}
+.pgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.pbtn{
+  display:grid;grid-template-columns:26px 1fr auto;grid-template-rows:auto auto;
+  gap:0 5px;background:#111a28;border:1px solid #22314a;border-radius:6px;
+  padding:5px 7px;color:#c3d2e3;cursor:pointer;text-align:left;font-family:inherit;
+  transition:.12s;
+}
+.pbtn:hover{border-color:#3d5a8a;background:#152136}
+.pbtn.sel{border-color:#4a9eff;background:#152b4d;box-shadow:0 0 0 1px #4a9eff inset}
+.pbtn.disabled{opacity:.32;cursor:not-allowed}
+.pch{grid-row:1/3;font-size:21px;font-weight:700;color:#7fb8ff;align-self:center;text-align:center}
+.pnm{font-size:12.5px;color:#dce8f7}
+.pcost{font-size:11.5px;color:#ffcc66}
+.ptip{grid-column:2/4;font-size:10.5px;color:#61789a;line-height:1.3}
+.dgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+.dbtn{background:#111a28;border:1px solid #22314a;border-radius:5px;color:#9db3cc;padding:7px 0;cursor:pointer;font-family:inherit;font-size:13px;transition:.12s}
+.dbtn:hover{border-color:#3d5a8a}
+.dbtn.sel{border-color:#4a9eff;background:#152b4d;color:#7fb8ff;font-weight:700}
+.frow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:7px;font-size:12.5px;color:#8fa5c0}
+.frow select,.frow input[type=number]{
+  background:#0a1119;border:1px solid #22314a;color:#c3d2e3;border-radius:5px;
+  padding:4px 6px;font-family:inherit;font-size:12.5px;outline:none;width:132px;
+}
+.frow input[type=number]{width:66px}
+.frow select:focus,.frow input:focus{border-color:#4a9eff}
+.frow input[type=checkbox]{accent-color:#4a9eff;width:15px;height:15px;cursor:pointer}
+.numwrap{display:flex;align-items:center;gap:4px;font-size:11.5px;color:#61789a}
+.btn1{
+  width:100%;padding:11px;border-radius:7px;border:1px solid #2b6fd4;
+  background:linear-gradient(180deg,#1c4a8a,#12305c);color:#cfe4ff;
+  font-family:inherit;font-size:14px;font-weight:700;letter-spacing:2px;cursor:pointer;transition:.15s;
+}
+.btn1:hover:not(:disabled){background:linear-gradient(180deg,#2760ab,#1a3d73);box-shadow:0 0 16px rgba(74,158,255,.35)}
+.btn1:disabled{opacity:.35;cursor:not-allowed}
+.btn2{
+  width:100%;padding:8px;border-radius:6px;border:1px solid #2c3f5c;background:#111a28;
+  color:#8fb6e0;font-family:inherit;font-size:12.5px;cursor:pointer;transition:.15s;
+}
+.btn2:hover{border-color:#4a9eff;color:#bfe0ff}
+.log{height:96px;overflow-y:auto;font-size:11.5px;line-height:1.65;color:#7189a6}
+.log::-webkit-scrollbar{width:5px}
+.log::-webkit-scrollbar-thumb{background:#24304a;border-radius:3px}
+.log div{border-bottom:1px dashed #161f2e;padding:1px 0}
+.log .hi{color:#ffb74d}
+.log .good{color:#5fb0ff}
+.log .bad{color:#ff7070}
+#overlay{position:absolute;inset:0;background:rgba(4,7,12,.86);display:flex;align-items:center;justify-content:center;border-radius:6px;backdrop-filter:blur(3px)}
+#overlay.hidden{display:none}
+.obox{text-align:center;padding:30px 46px;border:1px solid #2a3b56;border-radius:10px;background:#0d141f}
+.obox h2{font-size:28px;letter-spacing:6px;margin-bottom:10px}
+.obox p{font-size:13px;color:#8298b3;margin-bottom:18px}
+.obox button{padding:9px 26px;border-radius:6px;border:1px solid #2b6fd4;background:#12305c;color:#cfe4ff;font-family:inherit;cursor:pointer;font-size:14px;letter-spacing:2px}
+.obox button:hover{background:#1c4a8a}
+.sideTag{padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;letter-spacing:1px}
+.sideTag.blue{background:#123a6b;color:#8ec5ff;border:1px solid #2f6fb5}
+.sideTag.red{background:#5c1a1a;color:#ffb3b3;border:1px solid #a33a3a}
+.hint{font-size:10.5px;color:#4d6382;margin-top:-3px;margin-bottom:6px;line-height:1.4}
+@media (max-width:1200px){#app{flex-direction:column;align-items:center}#panel{width:min(880px,100%);max-height:none}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage">
+    <canvas id="cv"></canvas>
+    <div id="overlay" class="hidden">
+      <div class="obox">
+        <h2 id="otitle">胜利</h2>
+        <p id="omsg"></p>
+        <button id="oBtn">重新开始</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="panel">
+    <div class="card">
+      <h1>战 争 前 线</h1>
+      <div class="frow" style="margin-bottom:8px">
+        <label>对战模式</label>
+        <select id="modeSel">
+          <option value="ai">人机对战</option>
+          <option value="pvp">双人对战</option>
+        </select>
+      </div>
+      <div class="row"><span>回合</span><b id="turnNum">1</b></div>
+      <div class="row"><span>当前部署方</span><b id="curSide">—</b></div>
+      <div class="row"><span>蓝方点数 / 红方点数</span><b><span id="pPts" class="pt">5</span> / <span id="ePts" class="pt">5</span></b></div>
+      <div class="row"><span>蓝方总部</span><b id="phq" class="good">30 / 30</b></div>
+      <div class="row"><span>红方总部</span><b id="ehq" class="bad">30 / 30</b></div>
+    </div>
+
+    <div class="card">
+      <div class="ctitle">部 署 部 队</div>
+      <div id="unitBtns" class="pgrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="ctitle">建 造 工 事</div>
+      <div id="buildBtns" class="pgrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="ctitle">攻 击 方 向（团队）</div>
+      <div id="dirBtns" class="dgrid"></div>
+    </div>
+
+    <div class="card">
+      <div class="ctitle">攻 击 策 略 <span id="stratSide" class="sideTag blue">蓝方</span></div>
+
+      <div class="frow">
+        <label>最终攻击目标</label>
+        <select id="finalTarget">
+          <option value="hq">敌方总部</option>
+          <option value="nearest">最近目标</option>
+          <option value="weakest">血量最低</option>
+          <option value="strongest">血量最高</option>
+        </select>
+      </div>
+      <div class="frow">
+        <label>攻击优先度</label>
+        <select id="priorityType">
+          <option value="none">无优先</option>
+          <option value="soldier">优先士兵</option>
+          <option value="gunner">优先炮手</option>
+          <option value="sniper">优先狙击手</option>
+          <option value="tank">优先坦克</option>
+          <option value="missile">优先导弹</option>
+          <option value="heshell">优先高爆弹</option>
+        </select>
+      </div>
+
+      <div class="frow">
+        <label><input type="checkbox" id="groupEnabled"> 启用分组策略</label>
+      </div>
+      <div class="frow">
+        <label>分组最低人数</label>
+        <input type="number" id="groupMin" value="2" min="1" max="20">
+      </div>
+      <div class="frow">
+        <label>分组最高人数</label>
+        <input type="number" id="groupMax" value="5" min="1" max="20">
+      </div>
+
+      <div class="frow" style="margin-top:8px">
+        <label>攻击队形</label>
+        <select id="formation">
+          <option value="none">无队形</option>
+          <option value="line">线条</option>
+          <option value="matrix">矩阵</option>
+          <option value="triangle">三角</option>
+        </select>
+      </div>
+      <div class="hint">队形锚点自动生成，单位会自行前往各自槽位。</div>
+
+      <div class="frow">
+        <label><input type="checkbox" id="allOutEnabled"> 全力模式</label>
+      </div>
+      <div class="frow">
+        <label>全力触发逻辑</label>
+        <select id="allOutLogic">
+          <option value="any">满足任一条件</option>
+          <option value="all">满足全部条件</option>
+        </select>
+      </div>
+      <div class="frow">
+        <label><input type="checkbox" id="allOutHpEnabled"> 总部血量低于</label>
+        <div class="numwrap"><input type="number" id="allOutHpBelow" value="30" min="1" max="100"><span>%</span></div>
+      </div>
+      <div class="frow">
+        <label><input type="checkbox" id="allOutAlliesEnabled"> 己方单位数 ≥</label>
+        <div class="numwrap"><input type="number" id="allOutAlliesMin" value="3" min="1" max="30"><span>个</span></div>
+      </div>
+      <div class="frow">
+        <label><input type="checkbox" id="allOutFormationEnabled"> 队形摆成时触发</label>
+      </div>
+      <div class="hint">全力模式：无视队形与分组，移动力 +1，直冲敌方总部。</div>
+
+      <button id="exportBtn" class="btn2" style="margin-top:2px">⬇ 导出策略文件 (.json)</button>
+      <button id="importBtn" class="btn2" style="margin-top:6px">⬆ 导入策略文件</button>
+      <input type="file" id="importFile" accept=".json,application/json" style="display:none">
+    </div>
+
+    <div class="card">
+      <button id="endTurnBtn" class="btn1">结 束 回 合 ⏭</button>
+    </div>
+
+    <div class="card">
+      <div class="ctitle">战 报</div>
+      <div id="logBox" class="log"></div>
+    </div>
+  </aside>
+</div>
+
+<script>
+/* ============================================================
+   常量
+   ============================================================ */
+const CELL = 44, COLS = 20, ROWS = 12;
+const W = COLS * CELL, H = ROWS * CELL;
+
+const TYPES = {
+  soldier:{name:'士兵',  ch:'兵',cost:1,hp:4, dmg:1,range:1,move:2,tip:'近战 · 可移动2格'},
+  gunner: {name:'炮手',  ch:'炮',cost:2,hp:5, dmg:2,range:3,move:0,tip:'中距离持续火力'},
+  sniper: {name:'狙击手',ch:'狙',cost:3,hp:3, dmg:4,range:6,move:0,tip:'超远射程单体'},
+  tank:   {name:'坦克',  ch:'坦',cost:5,hp:12,dmg:3,range:2,move:2,tip:'高血量推进核心'},
+  missile:{name:'导弹',  ch:'弹',cost:5,hp:1, dmg:6,range:12,move:0,single:true,tip:'一次性 · 超远重击'},
+  heshell:{name:'高爆弹',ch:'爆',cost:2,hp:1, dmg:2,range:7,move:0,single:true,splash:1,tip:'一次性 · 范围爆炸'},
+};
+const UNIT_KEYS = ['soldier','gunner','sniper','tank','missile','heshell'];
+
+const BUILDS = {
+  trench:{name:'战壕',ch:'壕',cost:1,hp:6, tip:'虚线 · 减伤50%'},
+  wall:  {name:'城墙',ch:'墙',cost:2,hp:12,tip:'实线 · 阻挡移动'},
+};
+const BUILD_KEYS = ['trench','wall'];
+
+const HQ_MAX = 30;
+const P_ZONE_MAX = 6;
+const E_ZONE_MIN = 13;
+const TURN_POINTS = 5;
+
+/* ============================================================
+   画布
+   ============================================================ */
+const canvas = document.getElementById('cv');
+canvas.width = W; canvas.height = H;
+const ctx = canvas.getContext('2d');
+
+/* ============================================================
+   游戏状态
+   ============================================================ */
+let G = null;
+let hover = {x:-1, y:-1};
+let uid = 1;
+let gameMode = 'ai';
+
+/* ---------- 策略默认值 / 规范化 ---------- */
+function defaultStrategy(){
+  return {
+    finalTarget:'hq',
+    priorityType:'none',
+    groupEnabled:false,
+    groupMin:2,
+    groupMax:5,
+    formation:'none',
+    allOutEnabled:false,
+    allOutLogic:'any',
+    allOutHpEnabled:false,
+    allOutHpBelow:30,
+    allOutAlliesEnabled:false,
+    allOutAlliesMin:3,
+    allOutFormationEnabled:false,
+  };
+}
+
+function clampInt(v, min, max, def){
+  const n = parseInt(v, 10);
+  if (isNaN(n)) return def;
+  return Math.max(min, Math.min(max, n));
+}
+
+function normalizeStrategy(obj){
+  const s = Object.assign(defaultStrategy(), obj || {});
+  if (!['hq','nearest','weakest','strongest'].includes(s.finalTarget)) s.finalTarget = 'hq';
+  if (!['none', ...UNIT_KEYS].includes(s.priorityType)) s.priorityType = 'none';
+  if (!['none','line','matrix','triangle'].includes(s.formation)) s.formation = 'none';
+  s.groupEnabled = !!s.groupEnabled;
+  s.groupMin = clampInt(s.groupMin, 1, 20, 2);
+  s.groupMax = clampInt(s.groupMax, 1, 20, 5);
+  s.allOutEnabled = !!s.allOutEnabled;
+  s.allOutLogic = s.allOutLogic === 'all' ? 'all' : 'any';
+  s.allOutHpEnabled = !!s.allOutHpEnabled;
+  s.allOutHpBelow = clampInt(s.allOutHpBelow, 1, 100, 30);
+  s.allOutAlliesEnabled = !!s.allOutAlliesEnabled;
+  s.allOutAlliesMin = clampInt(s.allOutAlliesMin, 1, 30, 3);
+  s.allOutFormationEnabled = !!s.allOutFormationEnabled;
+  return s;
+}
+
+function aiRandomStrategy(){
+  const s = defaultStrategy();
+  const r = Math.random();
+  if (r < 0.28) s.formation = ['line','matrix','triangle'][Math.floor(Math.random()*3)];
+  if (Math.random() < 0.32){
+    s.allOutEnabled = true;
+    s.allOutLogic = Math.random() < 0.5 ? 'any' : 'all';
+    s.allOutHpEnabled = Math.random() < 0.6;
+    s.allOutHpBelow = 20 + Math.floor(Math.random()*30);
+    s.allOutAlliesEnabled = Math.random() < 0.5;
+    s.allOutAlliesMin = 2 + Math.floor(Math.random()*3);
+    s.allOutFormationEnabled = Math.random() < 0.4;
+  }
+  s.finalTarget = ['hq','nearest','weakest','strongest'][Math.floor(Math.random()*4)];
+  s.priorityType = ['none', ...UNIT_KEYS][Math.floor(Math.random()*UNIT_KEYS.length)];
+  s.groupEnabled = Math.random() < 0.25;
+  return s;
+}
+
+function newGame(){
+  G = {
+    mode: gameMode,
+    turn:1,
+    phase:'deploy',
+    currentSide:'player',
+    points:{ player:TURN_POINTS, enemy:TURN_POINTS },
+    busy:false,
+    over:false,
+    selected:null,
+    dirs:{ player:'auto', enemy:'auto' },
+    units:[],
+    buildings:[],
+    hq:{
+      player:{x:2, y:6, hp:HQ_MAX, maxHp:HQ_MAX},
+      enemy: {x:17,y:6, hp:HQ_MAX, maxHp:HQ_MAX},
+    },
+    strategies:{
+      player: defaultStrategy(),
+      enemy:  gameMode === 'ai' ? aiRandomStrategy() : defaultStrategy(),
+    },
+    log:[],
+  };
+  uid = 1;
+  document.getElementById('overlay').classList.add('hidden');
+  pushLog(`第 1 回合开始，双方各获得 ${TURN_POINTS} 点部署点数。`, 'hi');
+  syncStrategyControls();
+  syncUI();
+  draw();
+}
+
+/* ============================================================
+   工具
+   ============================================================ */
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const dist = (a,b) => Math.max(Math.abs(a.x-b.x), Math.abs(a.y-b.y));
+const sideName = o => o === 'player' ? '蓝方' : '红方';
+const otherSide = o => o === 'player' ? 'enemy' : 'player';
+
+function rr(c,x,y,w,h,r){
+  c.beginPath();
+  c.moveTo(x+r,y);
+  c.arcTo(x+w,y,x+w,y+h,r);
+  c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r);
+  c.arcTo(x,y,x+w,y,r);
+  c.closePath();
+}
+
+function pushLog(msg, cls){
+  G.log.unshift({msg, cls});
+  if (G.log.length > 50) G.log.pop();
+  renderLog();
+}
+function renderLog(){
+  document.getElementById('logBox').innerHTML =
+    G.log.map(l => `<div class="${l.cls||''}">${l.msg}</div>`).join('');
+}
+
+/* ============================================================
+   渲染
+   ============================================================ */
+function draw(){
+  if (!G) return;
+  try{
+    drawInner();
+  }catch(err){
+    // 渲染异常不应中断游戏逻辑
+    console.error('draw error:', err);
+  }
+}
+
+function drawInner(){
+  ctx.fillStyle = '#0a0e16';
+  ctx.fillRect(0,0,W,H);
+
+  ctx.fillStyle = 'rgba(74,158,255,0.055)';
+  ctx.fillRect(0,0,(P_ZONE_MAX+1)*CELL,H);
+  ctx.fillStyle = 'rgba(255,90,90,0.055)';
+  ctx.fillRect(E_ZONE_MIN*CELL,0,(COLS-E_ZONE_MIN)*CELL,H);
+
+  ctx.strokeStyle = '#151d2b';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let x=0;x<=COLS;x++){ ctx.moveTo(x*CELL+0.5,0); ctx.lineTo(x*CELL+0.5,H); }
+  for (let y=0;y<=ROWS;y++){ ctx.moveTo(0,y*CELL+0.5); ctx.lineTo(W,y*CELL+0.5); }
+  ctx.stroke();
+
+  ctx.setLineDash([8,6]);
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = 'rgba(74,158,255,0.4)';
+  ctx.beginPath(); ctx.moveTo((P_ZONE_MAX+1)*CELL,0); ctx.lineTo((P_ZONE_MAX+1)*CELL,H); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,90,90,0.4)';
+  ctx.beginPath(); ctx.moveTo(E_ZONE_MIN*CELL,0); ctx.lineTo(E_ZONE_MIN*CELL,H); ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (G.phase === 'deploy' && !G.over){
+    const zoneX = G.currentSide === 'player' ? 0 : E_ZONE_MIN*CELL;
+    const zoneW = G.currentSide === 'player' ? (P_ZONE_MAX+1)*CELL : (COLS-E_ZONE_MIN)*CELL;
+    ctx.fillStyle = G.currentSide === 'player'
+      ? 'rgba(74,158,255,0.10)' : 'rgba(255,90,90,0.10)';
+    ctx.fillRect(zoneX,0,zoneW,H);
+  }
+
+  for (const b of G.buildings) if (b.hp > 0) drawBuilding(b);
+
+  drawHQ('player');
+  drawHQ('enemy');
+
+  const aoPlayer = allOutTriggered('player');
+  const aoEnemy  = allOutTriggered('enemy');
+
+  for (const u of G.units) if (u.hp > 0) drawUnit(u, u.owner==='player' ? aoPlayer : aoEnemy);
+
+  drawFormationSlots('player', 'rgba(74,158,255,0.55)');
+  drawFormationSlots('enemy',  'rgba(255,90,90,0.55)');
+
+  if (hover.x >= 0 && hover.y >= 0 && hover.x < COLS && hover.y < ROWS &&
+      G.selected && G.phase === 'deploy' && !G.over){
+    const ok = canDeploy(hover.x, hover.y, G.currentSide);
+    ctx.fillStyle = ok ? 'rgba(74,158,255,0.16)' : 'rgba(255,80,80,0.16)';
+    ctx.fillRect(hover.x*CELL, hover.y*CELL, CELL, CELL);
+    ctx.strokeStyle = ok ? '#4a9eff' : '#ff5a5a';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(hover.x*CELL+1, hover.y*CELL+1, CELL-2, CELL-2);
+  }
+
+  if (G.phase === 'resolve'){
+    ctx.fillStyle = 'rgba(255,204,102,0.9)';
+    ctx.font = 'bold 15px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    ctx.fillText('⚔ 结 算 中 ⚔', W/2, 8);
+  }
+}
+
+/* 新增：绘制队形槽位提示 */
+function drawFormationSlots(owner, color){
+  const s = stratOf(owner);
+  if (!s || s.formation === 'none') return;
+  const units = G.units.filter(u => u.owner === owner && u.hp > 0);
+  if (!units.length) return;
+  const map = formationAssignment(owner);
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.2;
+  ctx.setLineDash([3, 3]);
+  for (const slot of map.values()){
+    ctx.strokeRect(slot.x*CELL + 10, slot.y*CELL + 10, CELL - 20, CELL - 20);
+  }
+  ctx.restore();
+}
+
+function drawUnit(u, allOut){
+  const t = TYPES[u.type];
+  const px = u.x*CELL, py = u.y*CELL;
+  const pad = 4;
+  const isP = u.owner === 'player';
+
+  ctx.fillStyle = isP ? '#16304f' : '#4a1a1a';
+  rr(ctx, px+pad, py+pad, CELL-pad*2, CELL-pad*2, 6);
+  ctx.fill();
+  ctx.strokeStyle = isP ? '#4a9eff' : '#ff5a5a';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  if (allOut){
+    ctx.save();
+    ctx.strokeStyle = '#ff9d3f';
+    ctx.lineWidth = 2.2;
+    ctx.setLineDash([3,2]);
+    ctx.strokeRect(px+pad-1.5, py+pad-1.5, CELL-pad*2+3, CELL-pad*2+3);
+    ctx.restore();
+  }
+
+  ctx.fillStyle = isP ? '#cfe4ff' : '#ffd2d2';
+  ctx.font = 'bold 19px "Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(t.ch, px+CELL/2, py+CELL/2 - 2);
+
+  const bw = CELL - 14, bh = 3.5;
+  const bx = px + 7, by = py + CELL - 9;
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(bx, by, bw, bh);
+  const ratio = Math.max(0, u.hp / t.hp);
+  ctx.fillStyle = ratio > 0.5 ? '#4ade80' : ratio > 0.25 ? '#fbbf24' : '#ef4444';
+  ctx.fillRect(bx, by, bw*ratio, bh);
+}
+
+function drawBuilding(b){
+  const px = b.x*CELL, py = b.y*CELL;
+  if (b.kind === 'trench'){
+    ctx.save();
+    ctx.setLineDash([5,4]);
+    ctx.strokeStyle = '#b08d3f';
+    ctx.lineWidth = 2.2;
+    ctx.strokeRect(px+5, py+5, CELL-10, CELL-10);
+    ctx.restore();
+    ctx.fillStyle = 'rgba(176,141,63,0.12)';
+    ctx.fillRect(px+5, py+5, CELL-10, CELL-10);
+    ctx.fillStyle = '#c9a95e';
+    ctx.font = 'bold 15px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('壕', px+CELL/2, py+CELL/2);
+  } else {
+    ctx.fillStyle = '#2a3242';
+    ctx.fillRect(px+3, py+3, CELL-6, CELL-6);
+    ctx.strokeStyle = '#8fa3bd';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(px+3, py+3, CELL-6, CELL-6);
+    ctx.fillStyle = '#b9c8da';
+    ctx.font = 'bold 15px "Microsoft YaHei",sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('墙', px+CELL/2, py+CELL/2);
+  }
+  if (b.hp < b.maxHp){
+    const bw = CELL-12, bh = 3;
+    ctx.fillStyle = 'rgba(0,0,0,.6)';
+    ctx.fillRect(px+6, py+CELL-8, bw, bh);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(px+6, py+CELL-8, bw*Math.max(0,b.hp/b.maxHp), bh);
+  }
+}
+
+function drawHQ(owner){
+  const hq = G.hq[owner];
+  const px = hq.x*CELL, py = hq.y*CELL;
+  const isP = owner === 'player';
+  const alive = hq.hp > 0;
+
+  ctx.globalAlpha = alive ? 1 : 0.3;
+  ctx.fillStyle = isP ? '#123a6b' : '#6b1a1a';
+  rr(ctx, px+2, py+2, CELL-4, CELL-4, 7);
+  ctx.fill();
+  ctx.strokeStyle = isP ? '#5fb0ff' : '#ff7070';
+  ctx.lineWidth = 2.6;
+  ctx.stroke();
+
+  ctx.fillStyle = isP ? '#dbeaff' : '#ffd9d9';
+  ctx.font = 'bold 21px "Microsoft YaHei",sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('总', px+CELL/2, py+CELL/2 - 2);
+
+  const bw = CELL - 12, bh = 4;
+  ctx.fillStyle = 'rgba(0,0,0,.7)';
+  ctx.fillRect(px+6, py+CELL-10, bw, bh);
+  const r = Math.max(0, hq.hp / hq.maxHp);
+  ctx.fillStyle = r > .5 ? '#4ade80' : r > .25 ? '#fbbf24' : '#ef4444';
+  ctx.fillRect(px+6, py+CELL-10, bw*r, bh);
+  ctx.globalAlpha = 1;
+}
+
+/* ============================================================
+   地形 / 部署校验
+   ============================================================ */
+function cellFree(x,y){
+  if (G.hq.player.x===x && G.hq.player.y===y) return false;
+  if (G.hq.enemy.x===x  && G.hq.enemy.y===y)  return false;
+  if (G.units.some(u => u.hp>0 && u.x===x && u.y===y)) return false;
+  if (G.buildings.some(b => b.hp>0 && b.x===x && b.y===y)) return false;
+  return true;
+}
+function canDeploy(x,y,owner){
+  if (x<0||y<0||x>=COLS||y>=ROWS) return false;
+  const inZone = owner==='player' ? (x<=P_ZONE_MAX) : (x>=E_ZONE_MIN);
+  if (!inZone) return false;
+  return cellFree(x,y);
+}
+function canMoveTo(x,y){
+  if (x<0||y<0||x>=COLS||y>=ROWS) return false;
+  if (G.hq.player.x===x && G.hq.player.y===y) return false;
+  if (G.hq.enemy.x===x  && G.hq.enemy.y===y)  return false;
+  if (G.units.some(u => u.hp>0 && u.x===x && u.y===y)) return false;
+  const b = G.buildings.find(b => b.hp>0 && b.x===x && b.y===y);
+  if (b && b.kind === 'wall') return false;
+  return true;
+}
+
+/* ============================================================
+   生成单位
+   ============================================================ */
+function spawnUnit(type, owner, x, y){
+  const t = TYPES[type];
+  G.units.push({ id:uid++, type, owner, x, y, hp:t.hp, maxHp:t.hp });
+}
+
+/* ============================================================
+   战斗目标 / 策略
+   ============================================================ */
+function enemyListOf(owner){
+  const foe = otherSide(owner);
+  const list = [];
+  for (const u of G.units) if (u.owner === foe && u.hp > 0) list.push({kind:'unit', ref:u, x:u.x, y:u.y});
+  const hq = G.hq[foe];
+  if (hq.hp > 0) list.push({kind:'hq', ref:hq, x:hq.x, y:hq.y});
+  return list;
+}
+
+function stratOf(owner){ return G.strategies[owner]; }
+
+function targetScore(u, e){
+  const s = stratOf(u.owner);
+  let sc = 0;
+  if (e.kind === 'hq'){
+    sc += (s.finalTarget === 'hq') ? 1200 : 8;
+  } else {
+    if (s.priorityType !== 'none' && e.ref.type === s.priorityType) sc += 700;
+    if (s.finalTarget === 'weakest')   sc += (60 - e.ref.hp) * 3;
+    if (s.finalTarget === 'strongest') sc += e.ref.hp * 3;
+    if (s.finalTarget === 'nearest')   sc += 40;
+  }
+  sc -= dist(u, e) * 0.6;
+  return sc;
+}
+
+function groupBlocked(u){
+  const s = stratOf(u.owner);
+  if (!s.groupEnabled) return false;
+  let near = 0;
+  for (const o of G.units){
+    if (o !== u && o.owner === u.owner && o.hp > 0 &&
+        Math.max(Math.abs(o.x-u.x), Math.abs(o.y-u.y)) <= 3) near++;
+  }
+  if (near < s.groupMin) return true;
+  if (near > s.groupMax) return true;
+  return false;
+}
+
+function dirOf(u){ return G.dirs[u.owner]; }
+
+/* ============================================================
+   队形系统
+   ============================================================ */
+function formationAnchor(owner){
+  const units = G.units.filter(u => u.owner === owner && u.hp > 0);
+  if (!units.length) return null;
+  const hq = G.hq[otherSide(owner)];
+  let cx = 0, cy = 0;
+  for (const u of units){ cx += u.x; cy += u.y; }
+  cx /= units.length; cy /= units.length;
+
+  let dx = hq.x - cx, dy = hq.y - cy;
+  const len = Math.hypot(dx, dy);
+  if (len < 0.001) return {x:Math.round(cx), y:Math.round(cy), dx:1, dy:0};
+  dx /= len; dy /= len;
+
+  const desired = 2;
+  const tx = hq.x - dx * desired;
+  const ty = hq.y - dy * desired;
+  let ax, ay;
+  if (Math.hypot(tx-cx, ty-cy) <= 3){ ax = tx; ay = ty; }
+  else { ax = cx + dx * 3; ay = cy + dy * 3; }
+
+  ax = Math.max(0, Math.min(COLS-1, Math.round(ax)));
+  ay = Math.max(0, Math.min(ROWS-1, Math.round(ay)));
+  return {x:ax, y:ay, dx, dy};
+}
+
+function formationSlots(owner, n){
+  const a = formationAnchor(owner);
+  if (!a || n <= 0) return [];
+  const s = stratOf(owner);
+  const f = s.formation;
+  const slots = [];
+  const px = -a.dy, py = a.dx;
+
+  if (f === 'line'){
+    for (let i=0;i<n;i++){
+      const off = i - (n-1)/2;
+      slots.push({x: Math.round(a.x + px*off), y: Math.round(a.y + py*off)});
+    }
+  } else if (f === 'matrix'){
+    const cols = Math.max(1, Math.ceil(Math.sqrt(n)));
+    for (let i=0;i<n;i++){
+      const r = Math.floor(i/cols), c = i%cols;
+      const offC = c - (cols-1)/2;
+      slots.push({
+        x: Math.round(a.x + px*offC - a.dx*r),
+        y: Math.round(a.y + py*offC - a.dy*r),
+      });
+    }
+  } else if (f === 'triangle'){
+    let i = 0, r = 0;
+    while (i < n){
+      const cnt = r + 1;
+      for (let c=0;c<cnt && i<n;c++){
+        const offC = c - r/2;
+        slots.push({
+          x: Math.round(a.x + px*offC - a.dx*r),
+          y: Math.round(a.y + py*offC - a.dy*r),
+        });
+        i++;
+      }
+      r++;
+    }
+  } else {
+    return [];
+  }
+  return dedupeSlots(slots);
+}
+
+function dedupeSlots(slots){
+  const used = new Set();
+  const out = [];
+  for (const p of slots){
+    let x = Math.max(0, Math.min(COLS-1, p.x));
+    let y = Math.max(0, Math.min(ROWS-1, p.y));
+    let tries = 0;
+    while (used.has(x+','+y) && tries < 40){
+      const r = Math.floor(tries/4) + 1;
+      const k = tries % 4;
+      if (k===0) x = p.x + r;
+      else if (k===1) x = p.x - r;
+      else if (k===2) y = p.y + r;
+      else y = p.y - r;
+      x = Math.max(0, Math.min(COLS-1, x));
+      y = Math.max(0, Math.min(ROWS-1, y));
+      tries++;
+    }
+    used.add(x+','+y);
+    out.push({x,y});
+  }
+  return out;
+}
+
+function formationAssignment(owner){
+  const units = G.units
+    .filter(u => u.owner === owner && u.hp > 0)
+    .sort((a,b) => a.id - b.id);
+  const slots = formationSlots(owner, units.length);
+  const map = new Map();
+  units.forEach((u,i) => { if (slots[i]) map.set(u, slots[i]); });
+  return map;
+}
+
+function formationReady(owner){
+  const s = stratOf(owner);
+  if (s.formation === 'none') return false;
+  const units = G.units.filter(u => u.owner === owner && u.hp > 0);
+  if (units.length < 2) return false;
+  const map = formationAssignment(owner);
+  for (const u of units){
+    const sl = map.get(u);
+    if (!sl) return false;
+    if (Math.max(Math.abs(u.x-sl.x), Math.abs(u.y-sl.y)) > 1) return false;
+  }
+  return true;
+}
+
+/* ============================================================
+   全力模式
+   ============================================================ */
+function allOutTriggered(owner){
+  const s = stratOf(owner);
+  if (!s || !s.allOutEnabled) return false;
+  const conds = [];
+
+  if (s.allOutHpEnabled){
+    const hq = G.hq[owner];
+    conds.push((hq.hp / hq.maxHp) * 100 <= s.allOutHpBelow);
+  }
+  if (s.allOutAlliesEnabled){
+    const n = G.units.filter(u => u.owner === owner && u.hp > 0).length;
+    conds.push(n >= s.allOutAlliesMin);
+  }
+  if (s.allOutFormationEnabled){
+    conds.push(formationReady(owner));
+  }
+
+  if (!conds.length) return false;
+  return s.allOutLogic === 'all' ? conds.every(Boolean) : conds.some(Boolean);
+}
+
+/* ============================================================
+   移动
+   ============================================================ */
+function tryStep(u, dx, dy){
+  if (!dx && !dy) return false;
+  const nx = u.x + dx, ny = u.y + dy;
+  if (canMoveTo(nx, ny)){ u.x = nx; u.y = ny; return true; }
+  return false;
+}
+
+function moveUnit(u, steps){
+  const hq = G.hq[otherSide(u.owner)];
+  const d = dirOf(u);
+  for (let i=0;i<steps;i++){
+    let dx = 0, dy = 0;
+    if (d === 'auto'){ dx = Math.sign(hq.x - u.x); dy = Math.sign(hq.y - u.y); }
+    else if (d === 'left') dx = -1;
+    else if (d === 'right') dx = 1;
+    else if (d === 'up') dy = -1;
+    else if (d === 'down') dy = 1;
+
+    const cands = Math.abs(dx) >= Math.abs(dy)
+      ? [[dx,0],[0,dy]]
+      : [[0,dy],[dx,0]];
+
+    let moved = false;
+    for (const [ax,ay] of cands){
+      if (!ax && !ay) continue;
+      if (tryStep(u, ax, ay)){ moved = true; break; }
+    }
+    if (!moved) break;
+  }
+}
+
+function moveToward(u, tx, ty, steps){
+  for (let i=0;i<steps;i++){
+    const dx = Math.sign(tx - u.x), dy = Math.sign(ty - u.y);
+    if (!dx && !dy) break;
+    const cands = Math.abs(tx - u.x) >= Math.abs(ty - u.y)
+      ? [[dx,0],[0,dy]]
+      : [[0,dy],[dx,0]];
+    let moved = false;
+    for (const [ax,ay] of cands){
+      if (!ax && !ay) continue;
+      if (tryStep(u, ax, ay)){ moved = true; break; }
+    }
+    if (!moved) break;
+  }
+}
+
+/* ============================================================
+   伤害
+   ============================================================ */
+function applyDamageToTarget(tgt, dmg, attacker){
+  if (tgt.ref.hp <= 0) return;
+  if (tgt.kind === 'hq'){
+    tgt.ref.hp = Math.max(0, tgt.ref.hp - dmg);
+    pushLog(`${sideName(attacker.owner)}对${sideName(otherSide(attacker.owner))}总部造成 ${dmg} 点伤害！`,
+      attacker.owner==='player'?'good':'bad');
+  } else {
+    let d = dmg;
+    const tr = G.buildings.find(b => b.hp>0 && b.x===tgt.x && b.y===tgt.y && b.kind==='trench');
+    if (tr) d = Math.max(1, Math.round(d * 0.5));
+    tgt.ref.hp -= d;
+    if (tgt.ref.hp <= 0){
+      pushLog(`${sideName(attacker.owner)}击毁${sideName(otherSide(attacker.owner))}${TYPES[tgt.ref.type].name}`,
+        attacker.owner==='player'?'good':'bad');
+    }
+  }
+}
+
+function applySplash(cx, cy, radius, dmg, attacker){
+  const foe = otherSide(attacker.owner);
+  for (const o of G.units){
+    if (o.owner === foe && o.hp > 0 &&
+        Math.max(Math.abs(o.x-cx), Math.abs(o.y-cy)) <= radius){
+      let d = dmg;
+      const tr = G.buildings.find(b => b.hp>0 && b.x===o.x && b.y===o.y && b.kind==='trench');
+      if (tr) d = Math.max(1, Math.round(d*0.5));
+      o.hp -= d;
+    }
+  }
+  const hq = G.hq[foe];
+  if (hq.hp > 0 && Math.max(Math.abs(hq.x-cx), Math.abs(hq.y-cy)) <= radius){
+    hq.hp = Math.max(0, hq.hp - dmg);
+  }
+  for (const b of G.buildings){
+    if (b.hp > 0 && Math.max(Math.abs(b.x-cx), Math.abs(b.y-cy)) <= radius) b.hp -= dmg;
+  }
+  pushLog(`${sideName(attacker.owner)}高爆弹轰击 (${cx},${cy})，范围伤害！`,
+    attacker.owner==='player'?'good':'bad');
+}
+
+function fireAt(u, candidates){
+  const alive = candidates.filter(e => e.ref.hp > 0);
+  if (!alive.length) return;
+  alive.sort((a,b) => targetScore(u,b) - targetScore(u,a));
+  const tgt = alive[0];
+  const t = TYPES[u.type];
+
+  if (t.splash) applySplash(tgt.x, tgt.y, t.splash, t.dmg, u);
+  else applyDamageToTarget(tgt, t.dmg, u);
+
+  if (t.single) u.hp = 0;
+}
+
+function cleanupDead(){
+  G.units = G.units.filter(u => u.hp > 0);
+  G.buildings = G.buildings.filter(b => b.hp > 0);
+}
+
+/* ============================================================
+   单位行动
+   ============================================================ */
+function actUnit(u){
+  if (u.hp <= 0) return;
+  const t = TYPES[u.type];
+  const s = stratOf(u.owner);
+  const allOut = allOutTriggered(u.owner);
+
+  const foes = enemyListOf(u.owner);
+  const inRange = foes.filter(e => dist(u, e) <= t.range);
+
+  if (allOut){
+    if (inRange.length){ fireAt(u, inRange); return; }
+    if (t.move > 0){
+      const hq = G.hq[otherSide(u.owner)];
+      moveToward(u, hq.x, hq.y, t.move + 1);
+      const foes2 = enemyListOf(u.owner).filter(e => dist(u, e) <= t.range);
+      if (foes2.length) fireAt(u, foes2);
+    }
+    return;
+  }
+
+  if (s.formation !== 'none'){
+    const map = formationAssignment(u.owner);
+    const slot = map.get(u);
+
+    if (slot && !(u.x === slot.x && u.y === slot.y) && t.move > 0){
+      moveToward(u, slot.x, slot.y, t.move);
+      const foes2 = enemyListOf(u.owner).filter(e => dist(u, e) <= t.range);
+      if (foes2.length) fireAt(u, foes2);
+      return;
+    }
+
+    if (inRange.length){ fireAt(u, inRange); return; }
+
+    if (slot && u.x === slot.x && u.y === slot.y && t.move > 0){
+      moveUnit(u, 1);
+      const foes2 = enemyListOf(u.owner).filter(e => dist(u, e) <= t.range);
+      if (foes2.length) fireAt(u, foes2);
+    }
+    return;
+  }
+
+  if (inRange.length){ fireAt(u, inRange); return; }
+
+  if (t.move > 0 && !groupBlocked(u)){
+    moveUnit(u, t.move);
+    const foes2 = enemyListOf(u.owner).filter(e => dist(u, e) <= t.range);
+    if (foes2.length) fireAt(u, foes2);
+  }
+}
+
+/* ============================================================
+   AI 部署
+   ============================================================ */
+function findFreeCell(owner){
+  const pool = [];
+  for (let x=0;x<COLS;x++){
+    const inZone = owner==='player' ? x<=P_ZONE_MAX : x>=E_ZONE_MIN;
+    if (!inZone) continue;
+    for (let y=0;y<ROWS;y++) if (cellFree(x,y)) pool.push({x,y});
+  }
+  if (!pool.length) return null;
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+
+function aiDeploy(){
+  let pts = G.points.enemy;
+  let guard = 0;
+  while (pts > 0 && guard++ < 20){
+    const opts = UNIT_KEYS.filter(k => TYPES[k].cost <= pts);
+    if (!opts.length) break;
+    opts.sort((a,b) => TYPES[b].cost - TYPES[a].cost);
+    const pick = (Math.random() < 0.55) ? opts[0] : opts[Math.floor(Math.random()*opts.length)];
+    const cell = findFreeCell('enemy');
+    if (!cell) break;
+    spawnUnit(pick, 'enemy', cell.x, cell.y);
+    pts -= TYPES[pick].cost;
+    pushLog(`红方部署 ${TYPES[pick].name} 于 (${cell.x},${cell.y})。`, 'bad');
+  }
+  if (Math.random() < 0.18 && pts >= BUILDS.wall.cost){
+    const cell = findFreeCell('enemy');
+    if (cell){
+      G.buildings.push({x:cell.x, y:cell.y, kind:'wall', owner:'enemy', hp:BUILDS.wall.hp, maxHp:BUILDS.wall.hp});
+      pts -= BUILDS.wall.cost;
+      pushLog(`红方建造城墙 于 (${cell.x},${cell.y})。`, 'bad');
+    }
+  }
+  G.points.enemy = pts;
+}
+
+/* ============================================================
+   回合流程
+   ============================================================ */
+function checkOver(){
+  if (G.hq.enemy.hp <= 0 || G.hq.player.hp <= 0){ finish(); return true; }
+  return false;
+}
+
+async function resolvePhase(){
+  try{
+    G.phase = 'resolve';
+    G.selected = null;
+    syncUI();
+    await sleep(250);
+
+    const p1 = G.units.filter(u => u.owner === 'player' && u.hp > 0);
+    const p2 = G.units.filter(u => u.owner === 'enemy'  && u.hp > 0);
+    const maxLen = Math.max(p1.length, p2.length);
+
+    for (let i=0;i<maxLen;i++){
+      if (p1[i] && p1[i].hp > 0){
+        actUnit(p1[i]);
+        cleanupDead(); draw();
+        await sleep(95);
+        if (checkOver()) return;
+      }
+      if (p2[i] && p2[i].hp > 0){
+        actUnit(p2[i]);
+        cleanupDead(); draw();
+        await sleep(95);
+        if (checkOver()) return;
+      }
+    }
+
+    cleanupDead();
+    draw();
+    await sleep(220);
+    if (checkOver()) return;
+
+    G.turn++;
+    G.points = { player:TURN_POINTS, enemy:TURN_POINTS };
+    G.phase = 'deploy';
+    G.currentSide = 'player';
+    G.busy = false;
+    pushLog(`—— 第 ${G.turn} 回合开始，双方各获得 ${TURN_POINTS} 点 ——`, 'hi');
+    syncStrategyControls();
+    syncUI();
+    draw();
+  }catch(err){
+    // 兜底：任何结算异常都不能把游戏卡在"结算中"
+    console.error('resolvePhase error:', err);
+    G.busy = false;
+    G.phase = G.over ? 'over' : 'deploy';
+    if (!G.over){
+      G.currentSide = 'player';
+      pushLog('结算出现异常，已自动恢复。', 'hi');
+    }
+    syncUI();
+    draw();
+  }
+}
+
+async function endTurn(){
+  if (G.busy || G.over || G.phase !== 'deploy') return;
+
+  if (G.mode === 'ai'){
+    if (G.currentSide !== 'player') return;
+    G.busy = true;
+    syncUI();
+
+    pushLog('蓝方结束部署，红方开始部署…', 'hi');
+    await sleep(260);
+    aiDeploy();
+    draw();
+    await sleep(480);
+
+    if (checkOver()) return;
+    await resolvePhase();
+    return;
+  }
+
+  if (G.currentSide === 'player'){
+    G.currentSide = 'enemy';
+    G.selected = null;
+    pushLog('—— 蓝方结束部署，交给红方部署 ——', 'hi');
+    syncStrategyControls();
+    syncUI();
+    draw();
+  } else {
+    G.busy = true;
+    syncUI();
+    await resolvePhase();
+  }
+}
+
+function finish(){
+  G.over = true;
+  G.phase = 'over';
+  G.busy = false;
+  cleanupDead();
+
+  const pDead = G.hq.player.hp <= 0;
+  const eDead = G.hq.enemy.hp <= 0;
+  let title, msg, color;
+
+  if (pDead && eDead){ title='平 局'; msg='双方总部同归于尽！'; color='#ffcc66'; }
+  else if (eDead){
+    title = G.mode === 'pvp' ? '蓝 方 胜 利' : '胜 利';
+    msg = `第 ${G.turn} 回合，红方总部被摧毁！`;
+    color = '#5fb0ff';
+  } else {
+    title = G.mode === 'pvp' ? '红 方 胜 利' : '失 败';
+    msg = `第 ${G.turn} 回合，蓝方总部被摧毁……`;
+    color = '#ff7070';
+  }
+
+  document.getElementById('otitle').textContent = title;
+  document.getElementById('otitle').style.color = color;
+  document.getElementById('omsg').textContent = msg;
+  document.getElementById('overlay').classList.remove('hidden');
+  syncUI();
+  draw();
+}
+
+/* ============================================================
+   画布交互
+   ============================================================ */
+canvas.addEventListener('mousemove', e => {
+  const r = canvas.getBoundingClientRect();
+  hover.x = Math.floor((e.clientX - r.left) * (W / r.width) / CELL);
+  hover.y = Math.floor((e.clientY - r.top)  * (H / r.height) / CELL);
+});
+canvas.addEventListener('mouseleave', () => { hover.x = -1; hover.y = -1; });
+canvas.addEventListener('contextmenu', e => {
+  e.preventDefault();
+  if (G){ G.selected = null; syncUI(); }
+});
+
+canvas.addEventListener('click', e => {
+  if (!G || G.busy || G.phase !== 'deploy' || G.over) return;
+  const r = canvas.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) * (W / r.width) / CELL);
+  const y = Math.floor((e.clientY - r.top)  * (H / r.height) / CELL);
+  if (x<0||y<0||x>=COLS||y>=ROWS) return;
+  if (!G.selected) return;
+
+  const side = G.currentSide;
+
+  if (G.selected.kind === 'unit'){
+    const t = TYPES[G.selected.type];
+    if (G.points[side] < t.cost){ pushLog('点数不足！','hi'); return; }
+    if (!canDeploy(x, y, side)){ pushLog('该位置无法部署。','hi'); return; }
+    spawnUnit(G.selected.type, side, x, y);
+    G.points[side] -= t.cost;
+    pushLog(`${sideName(side)}部署 ${t.name} 于 (${x},${y})，消耗 ${t.cost} 点。`,
+      side==='player'?'good':'bad');
+  } else {
+    const b = BUILDS[G.selected.type];
+    if (G.points[side] < b.cost){ pushLog('点数不足！','hi'); return; }
+    if (!canDeploy(x, y, side)){ pushLog('该位置无法建造。','hi'); return; }
+    G.buildings.push({x, y, kind:G.selected.type, owner:side, hp:b.hp, maxHp:b.hp});
+    G.points[side] -= b.cost;
+    pushLog(`${sideName(side)}建造 ${b.name} 于 (${x},${y})，消耗 ${b.cost} 点。`,
+      side==='player'?'good':'bad');
+  }
+  syncUI(); draw();
+});
+
+/* ============================================================
+   面板
+   ============================================================ */
+function buildPalettes(){
+  const ub = document.getElementById('unitBtns');
+  ub.innerHTML = '';
+  UNIT_KEYS.forEach(k => {
+    const t = TYPES[k];
+    const b = document.createElement('button');
+    b.className = 'pbtn';
+    b.dataset.kind = 'unit';
+    b.dataset.k = k;
+    b.innerHTML = `<span class="pch">${t.ch}</span><span class="pnm">${t.name}</span><span class="pcost">${t.cost}点</span><span class="ptip">${t.tip}</span>`;
+    b.onclick = () => selectPal('unit', k);
+    ub.appendChild(b);
+  });
+
+  const bb = document.getElementById('buildBtns');
+  bb.innerHTML = '';
+  BUILD_KEYS.forEach(k => {
+    const b0 = BUILDS[k];
+    const b = document.createElement('button');
+    b.className = 'pbtn';
+    b.dataset.kind = 'build';
+    b.dataset.k = k;
+    b.innerHTML = `<span class="pch">${b0.ch}</span><span class="pnm">${b0.name}</span><span class="pcost">${b0.cost}点</span><span class="ptip">${b0.tip}</span>`;
+    b.onclick = () => selectPal('build', k);
+    bb.appendChild(b);
+  });
+
+  const db = document.getElementById('dirBtns');
+  db.innerHTML = '';
+  [['auto','自动'],['up','↑'],['down','↓'],['left','←'],['right','→']].forEach(([v,label]) => {
+    const b = document.createElement('button');
+    b.className = 'dbtn';
+    b.dataset.dir = v;
+    b.textContent = label;
+    b.onclick = () => {
+      if (G.phase !== 'deploy' || G.over) return;
+      G.dirs[G.currentSide] = v;
+      syncUI();
+    };
+    db.appendChild(b);
+  });
+}
+
+function selectPal(kind, key){
+  if (!G || G.phase !== 'deploy' || G.over) return;
+  if (G.selected && G.selected.kind === kind && G.selected.type === key){
+    G.selected = null;
+  } else {
+    G.selected = {kind, type:key};
+  }
+  syncUI(); draw();
+}
+
+function syncUI(){
+  if (!G) return;
+  document.getElementById('turnNum').textContent = G.turn;
+
+  const cur = document.getElementById('curSide');
+  cur.textContent = sideName(G.currentSide) + (G.phase === 'resolve' ? '（结算）' : '');
+  cur.className = G.currentSide === 'player' ? 'good' : 'bad';
+
+  document.getElementById('pPts').textContent = G.points.player;
+  document.getElementById('ePts').textContent = G.points.enemy;
+  document.getElementById('phq').textContent = `${G.hq.player.hp} / ${G.hq.player.maxHp}`;
+  document.getElementById('ehq').textContent = `${G.hq.enemy.hp} / ${G.hq.enemy.maxHp}`;
+
+  const side = G.currentSide;
+  const canAct = G.phase === 'deploy' && !G.busy && !G.over;
+
+  document.querySelectorAll('#unitBtns .pbtn').forEach(b => {
+    const t = TYPES[b.dataset.k];
+    b.classList.toggle('disabled', !canAct || G.points[side] < t.cost);
+    b.classList.toggle('sel', !!G.selected && G.selected.kind === 'unit' && G.selected.type === b.dataset.k);
+  });
+  document.querySelectorAll('#buildBtns .pbtn').forEach(b => {
+    const t = BUILDS[b.dataset.k];
+    b.classList.toggle('disabled', !canAct || G.points[side] < t.cost);
+    b.classList.toggle('sel', !!G.selected && G.selected.kind === 'build' && G.selected.type === b.dataset.k);
+  });
+  document.querySelectorAll('#dirBtns .dbtn').forEach(b => {
+    b.classList.toggle('sel', G.dirs[side] === b.dataset.dir);
+  });
+
+  const st = document.getElementById('stratSide');
+  st.textContent = sideName(side);
+  st.className = 'sideTag ' + (side === 'player' ? 'blue' : 'red');
+
+  const et = document.getElementById('endTurnBtn');
+  et.disabled = !(G.phase === 'deploy' && !G.busy && !G.over);
+  if (G.over) et.textContent = '游 戏 结 束';
+  else if (G.busy || G.phase === 'resolve') et.textContent = '结 算 中 ...';
+  else if (G.mode === 'pvp' && side === 'player') et.textContent = '结束回合 ▶ 交给红方';
+  else if (G.mode === 'pvp' && side === 'enemy')  et.textContent = '结束回合 ▶ 开始结算';
+  else et.textContent = '结 束 回 合 ⏭';
+}
+
+/* ============================================================
+   策略面板同步
+   ============================================================ */
+function syncStrategyControls(){
+  const s = G.strategies[G.currentSide];
+  document.getElementById('finalTarget').value = s.finalTarget;
+  document.getElementById('priorityType').value = s.priorityType;
+  document.getElementById('groupEnabled').checked = s.groupEnabled;
+  document.getElementById('groupMin').value = s.groupMin;
+  document.getElementById('groupMax').value = s.groupMax;
+  document.getElementById('formation').value = s.formation;
+  document.getElementById('allOutEnabled').checked = s.allOutEnabled;
+  document.getElementById('allOutLogic').value = s.allOutLogic;
+  document.getElementById('allOutHpEnabled').checked = s.allOutHpEnabled;
+  document.getElementById('allOutHpBelow').value = s.allOutHpBelow;
+  document.getElementById('allOutAlliesEnabled').checked = s.allOutAlliesEnabled;
+  document.getElementById('allOutAlliesMin').value = s.allOutAlliesMin;
+  document.getElementById('allOutFormationEnabled').checked = s.allOutFormationEnabled;
+}
+
+/* ============================================================
+   导入 / 导出
+   ============================================================ */
+function applyImportedStrategy(data){
+  let applied = 0;
+  if (data && typeof data === 'object' && data.strategies && typeof data.strategies === 'object'){
+    if (data.strategies.player){ G.strategies.player = normalizeStrategy(data.strategies.player); applied++; }
+    if (data.strategies.enemy) { G.strategies.enemy  = normalizeStrategy(data.strategies.enemy);  applied++; }
+  } else if (data && typeof data === 'object' &&
+             ('finalTarget' in data || 'formation' in data || 'priorityType' in data || 'allOutEnabled' in data)){
+    G.strategies[G.currentSide] = normalizeStrategy(data);
+    applied = 1;
+  }
+
+  if (applied){
+    syncStrategyControls();
+    syncUI();
+    pushLog(`导入成功，已应用 ${applied} 套策略。`, 'good');
+  } else {
+    pushLog('导入失败：未识别到策略数据。', 'hi');
+  }
+}
+
+/* ============================================================
+   策略面板事件
+   ============================================================ */
+function bindStrategy(){
+  const cur = () => G.strategies[G.currentSide];
+
+  document.getElementById('finalTarget').addEventListener('change', e => { cur().finalTarget = e.target.value; });
+  document.getElementById('priorityType').addEventListener('change', e => { cur().priorityType = e.target.value; });
+  document.getElementById('groupEnabled').addEventListener('change', e => { cur().groupEnabled = e.target.checked; });
+  document.getElementById('groupMin').addEventListener('input', e => {
+    cur().groupMin = clampInt(e.target.value, 1, 20, 2);
+  });
+  document.getElementById('groupMax').addEventListener('input', e => {
+    cur().groupMax = clampInt(e.target.value, 1, 20, 5);
+  });
+
+  document.getElementById('formation').addEventListener('change', e => { cur().formation = e.target.value; });
+  document.getElementById('allOutEnabled').addEventListener('change', e => { cur().allOutEnabled = e.target.checked; });
+  document.getElementById('allOutLogic').addEventListener('change', e => { cur().allOutLogic = e.target.value; });
+  document.getElementById('allOutHpEnabled').addEventListener('change', e => { cur().allOutHpEnabled = e.target.checked; });
+  document.getElementById('allOutHpBelow').addEventListener('input', e => {
+    cur().allOutHpBelow = clampInt(e.target.value, 1, 100, 30);
+  });
+  document.getElementById('allOutAlliesEnabled').addEventListener('change', e => { cur().allOutAlliesEnabled = e.target.checked; });
+  document.getElementById('allOutAlliesMin').addEventListener('input', e => {
+    cur().allOutAlliesMin = clampInt(e.target.value, 1, 30, 3);
+  });
+  document.getElementById('allOutFormationEnabled').addEventListener('change', e => { cur().allOutFormationEnabled = e.target.checked; });
+
+  document.getElementById('exportBtn').addEventListener('click', () => {
+    const data = {
+      game: '战争前线 War Front',
+      version: 3,
+      mode: G.mode,
+      turn: G.turn,
+      exportedAt: new Date().toISOString(),
+      currentSide: G.currentSide,
+      strategies: {
+        player: { ...G.strategies.player },
+        enemy:  { ...G.strategies.enemy  },
+      },
+    };
+    const blob = new Blob([JSON.stringify(data, null, 2)], {type:'application/json;charset=utf-8'});
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `战争前线-策略-第${G.turn}回合.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    pushLog('策略已导出为 JSON 文件。', 'good');
+  });
+
+  const fileInput = document.getElementById('importFile');
+  document.getElementById('importBtn').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => {
+      try {
+        const data = JSON.parse(ev.target.result);
+        applyImportedStrategy(data);
+      } catch (err) {
+        pushLog('导入失败：JSON 解析错误。', 'hi');
+      }
+      fileInput.value = '';
+    };
+    reader.readAsText(file, 'utf-8');
+  });
+}
+
+/* ============================================================
+   启动
+   ============================================================ */
+document.getElementById('endTurnBtn').addEventListener('click', endTurn);
+document.getElementById('oBtn').addEventListener('click', () => newGame());
+document.getElementById('modeSel').addEventListener('change', e => {
+  gameMode = e.target.value;
+  newGame();
+});
+
+buildPalettes();
+bindStrategy();
+newGame();
+
+(function loop(){ draw(); requestAnimationFrame(loop); })();
+</script>
+</body>
+</html>
