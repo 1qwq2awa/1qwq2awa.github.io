@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>世界地图查看器 · 国内高德 / 境外 Esri</title>
+
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+
+<style>
+  :root{
+    --panel: rgba(17, 24, 39, .86);
+    --line: rgba(255,255,255,.10);
+    --text: #e8eefb;
+    --muted: #93a2bd;
+    --accent: #4f9cff;
+  }
+  *{ box-sizing: border-box; }
+  html, body{
+    margin: 0; height: 100%; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+    background: #0e1420;
+  }
+  #map{ position: absolute; inset: 0; z-index: 0; background: #0e1420; }
+
+  .panel{
+    position: absolute; top: 16px; left: 16px;
+    width: 320px; max-width: calc(100vw - 32px);
+    z-index: 1000;
+    background: var(--panel);
+    backdrop-filter: blur(14px) saturate(140%);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    color: var(--text);
+    box-shadow: 0 18px 44px rgba(0,0,0,.5);
+    overflow: hidden;
+    animation: slideIn .35s cubic-bezier(.2,.9,.3,1);
+  }
+  @keyframes slideIn{ from{ opacity:0; transform:translateY(-12px); } to{ opacity:1; transform:none; } }
+
+  .panel-head{ display:flex; align-items:center; gap:10px; padding:14px 14px 10px; }
+  .logo{
+    width:36px; height:36px; flex:none; display:grid; place-items:center;
+    font-size:20px; border-radius:10px;
+    background: linear-gradient(135deg, #2d6cdf, #1a3f8f);
+    box-shadow: 0 4px 14px rgba(79,156,255,.35);
+  }
+  .panel-head h1{ margin:0; font-size:15px; font-weight:600; letter-spacing:.3px; }
+  .panel-head p{ margin:2px 0 0; font-size:11px; color:var(--muted); }
+
+  .search{ display:flex; gap:6px; padding:0 14px 10px; }
+  .search input{
+    flex:1; min-width:0; padding:9px 12px;
+    font-size:13px; color:var(--text);
+    background:rgba(255,255,255,.06);
+    border:1px solid var(--line); border-radius:9px; outline:none; transition:.18s;
+  }
+  .search input::placeholder{ color:#6b7a94; }
+  .search input:focus{
+    border-color:rgba(79,156,255,.7); background:rgba(79,156,255,.10);
+    box-shadow:0 0 0 3px rgba(79,156,255,.14);
+  }
+  .search button{
+    flex:none; width:40px; font-size:15px; color:#fff; cursor:pointer;
+    background: linear-gradient(135deg, #3f8bf5, #2c6ad4);
+    border:none; border-radius:9px; transition:.18s;
+  }
+  .search button:hover{ filter:brightness(1.12); }
+  .search button:active{ transform:scale(.96); }
+
+  .results{ max-height:196px; overflow-y:auto; margin:0 8px 8px; }
+  .results:empty{ display:none; }
+  .result{
+    display:flex; align-items:flex-start; gap:8px; width:100%; text-align:left;
+    padding:8px; background:none; border:none; border-radius:8px;
+    color:var(--text); font-size:13px; cursor:pointer; transition:background .15s;
+  }
+  .result:hover{ background:rgba(79,156,255,.15); }
+  .result .pin{ flex:none; font-size:13px; line-height:1.35; }
+  .result .txt{ min-width:0; display:flex; flex-direction:column; gap:1px; }
+  .result .txt b{ font-weight:500; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .result .txt small{ color:var(--muted); font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .msg{ padding:10px 8px; font-size:12px; color:var(--muted); }
+  .msg.err{ color:#ff8f8f; }
+  .results::-webkit-scrollbar{ width:6px; }
+  .results::-webkit-scrollbar-thumb{ background:rgba(255,255,255,.18); border-radius:3px; }
+
+  .section-title{
+    padding:2px 14px 8px; font-size:11px; letter-spacing:1px;
+    color:var(--muted); text-transform:uppercase;
+  }
+
+  .layers{ display:grid; grid-template-columns:repeat(4,1fr); gap:6px; padding:0 14px 12px; }
+  .layers button{
+    padding:8px 2px; font-size:12px; font-family:inherit;
+    color:var(--muted); cursor:pointer;
+    background:rgba(255,255,255,.05);
+    border:1px solid var(--line); border-radius:9px; transition:.16s;
+  }
+  .layers button:hover{ background:rgba(255,255,255,.11); color:var(--text); }
+  .layers button.active{
+    background:rgba(79,156,255,.22); border-color:rgba(79,156,255,.7);
+    color:#c3dcff; box-shadow:0 0 0 1px rgba(79,156,255,.25) inset;
+  }
+  .layers button.auto-badge::after{
+    content:'自动'; display:block; font-size:9px; margin-top:2px;
+    color:var(--accent); letter-spacing:0;
+  }
+
+  .actions{ display:flex; gap:6px; padding:0 14px 14px; }
+  .actions button{
+    flex:1; padding:9px 2px; font-size:12px; font-family:inherit;
+    color:var(--muted); cursor:pointer;
+    background:rgba(255,255,255,.05);
+    border:1px solid var(--line); border-radius:9px; transition:.16s;
+  }
+  .actions button:hover{ background:rgba(79,156,255,.16); border-color:rgba(79,156,255,.45); color:#cfe2ff; }
+  .actions button:active{ transform:scale(.97); }
+
+  .statusbar{
+    position:absolute; bottom:18px; left:50%; transform:translateX(-50%); z-index:1000;
+    display:flex; gap:16px; padding:8px 18px;
+    font-size:12px; color:var(--muted);
+    background:var(--panel);
+    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+    border:1px solid var(--line); border-radius:999px;
+    box-shadow:0 8px 24px rgba(0,0,0,.4); white-space:nowrap; pointer-events:none;
+  }
+  .statusbar b{ color:var(--text); font-weight:600; font-variant-numeric:tabular-nums; }
+
+  .leaflet-control-zoom a{
+    background:rgba(17,24,39,.92) !important; color:#e8eefb !important;
+    border-color:rgba(255,255,255,.14) !important;
+  }
+  .leaflet-control-zoom a:hover{ background:rgba(45,62,90,.98) !important; }
+  .leaflet-control-attribution{
+    background:rgba(14,20,32,.78) !important; color:#8494ad !important; font-size:10px !important;
+  }
+  .leaflet-control-attribution a{ color:var(--accent) !important; }
+  .leaflet-control-scale-line{
+    background:rgba(14,20,32,.72) !important; color:#dfe8f7 !important;
+    border-color:rgba(255,255,255,.55) !important; font-size:10px !important;
+  }
+  .leaflet-popup-content-wrapper, .leaflet-popup-tip{
+    background:#16202f; color:#e8eefb; box-shadow:0 10px 30px rgba(0,0,0,.5);
+  }
+  .leaflet-popup-content{ font-size:13px; margin:10px 14px; }
+  .leaflet-container a.leaflet-popup-close-button{ color:#93a2bd; }
+
+  @media (max-width:560px){
+    .panel{ top:10px; left:10px; width:calc(100vw - 20px); }
+    .results{ max-height:150px; }
+    .statusbar{ gap:10px; font-size:11px; padding:7px 14px; bottom:12px; }
+    .leaflet-control-scale{ display:none; }
+    .layers{ grid-template-columns:repeat(2,1fr); }
+  }
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div class="panel">
+  <div class="panel-head">
+    <div class="logo">🌍</div>
+    <div>
+      <h1>世界地图查看器</h1>
+      <p>国内高德 · 境外 Esri · 自动切换</p>
+    </div>
+  </div>
+
+  <div class="search">
+    <input id="searchInput" type="text" placeholder="搜索国家、城市、地标…" autocomplete="off" spellcheck="false">
+    <button id="searchBtn" title="搜索">🔍</button>
+  </div>
+
+  <div id="results" class="results"></div>
+
+  <div class="section-title">地图样式</div>
+  <div class="layers" id="layerBtns"></div>
+
+  <div class="actions">
+    <button id="btnLocate" title="定位到当前位置">📍 我的位置</button>
+    <button id="btnReset" title="回到全球视图">↺ 重置</button>
+    <button id="btnFull" title="切换全屏">⛶ 全屏</button>
+  </div>
+</div>
+
+<div class="statusbar">
+  <span>纬度 <b id="statLat">--</b></span>
+  <span>经度 <b id="statLng">--</b></span>
+  <span>层级 <b id="statZoom">2</b></span>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  /* =========================================================
+     1. 地图初始化
+     ========================================================= */
+  const map = L.map('map', {
+    center: [22, 12],
+    zoom: 2,
+    minZoom: 2,
+    maxZoom: 18,
+    zoomControl: false,
+    worldCopyJump: true
+  });
+
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.control.scale({ position: 'bottomleft', imperial: false, maxWidth: 120 }).addTo(map);
+
+  /* =========================================================
+     2. 坐标系判定（高德 GCJ-02 vs Esri/OSM WGS84）
+     ========================================================= */
+  const PI = Math.PI, A = 6378245.0, EE = 0.00669342162296594323;
+
+  function outOfChina(lng, lat) {
+    return !(lng > 73.66 && lng < 135.05 && lat > 3.86 && lat < 53.55);
+  }
+
+  function transformLat(x, y) {
+    let ret = -100.0 + 2.0*x + 3.0*y + 0.2*y*y + 0.1*x*y + 0.2*Math.sqrt(Math.abs(x));
+    ret += (20.0*Math.sin(6.0*x*PI) + 20.0*Math.sin(2.0*x*PI)) * 2.0/3.0;
+    ret += (20.0*Math.sin(y*PI) + 40.0*Math.sin(y/3.0*PI)) * 2.0/3.0;
+    ret += (160.0*Math.sin(y/12.0*PI) + 320*Math.sin(y*PI/30.0)) * 2.0/3.0;
+    return ret;
+  }
+  function transformLng(x, y) {
+    let ret = 300.0 + x + 2.0*y + 0.1*x*x + 0.1*x*y + 0.1*Math.sqrt(Math.abs(x));
+    ret += (20.0*Math.sin(6.0*x*PI) + 20.0*Math.sin(2.0*x*PI)) * 2.0/3.0;
+    ret += (20.0*Math.sin(x*PI) + 40.0*Math.sin(x/3.0*PI)) * 2.0/3.0;
+    ret += (150.0*Math.sin(x/12.0*PI) + 300.0*Math.sin(x/30.0*PI)) * 2.0/3.0;
+    return ret;
+  }
+
+  function wgs84ToGcj02(lng, lat) {
+    if (outOfChina(lng, lat)) return [lng, lat];
+    let dLat = transformLat(lng - 105.0, lat - 35.0);
+    let dLng = transformLng(lng - 105.0, lat - 35.0);
+    const radLat = lat / 180.0 * PI;
+    let magic = Math.sin(radLat);
+    magic = 1 - EE * magic * magic;
+    const sqrtMagic = Math.sqrt(magic);
+    dLat = (dLat * 180.0) / ((A * (1 - EE)) / (magic * sqrtMagic) * PI);
+    dLng = (dLng * 180.0) / (A / sqrtMagic * Math.cos(radLat) * PI);
+    return [lng + dLng, lat + dLat];
+  }
+
+  /** 根据当前底图坐标系，把 WGS84 坐标转成 Leaflet 应放置的坐标 */
+  function toMapLatLng(lng, lat) {
+    if (currentCoordSys === 'gcj02') {
+      const [gLng, gLat] = wgs84ToGcj02(lng, lat);
+      return L.latLng(gLat, gLng);
+    }
+    return L.latLng(lat, lng);
+  }
+
+  /* =========================================================
+     3. 底图定义
+        - 高德：GCJ-02，仅中国
+        - Esri World Imagery：WGS84，全球免 Key
+        - Esri 透明注记叠加层：配合卫星图使用
+     ========================================================= */
+  const AMAP_SUB = '1234';
+  const ESRI_SAT_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+  const ESRI_REF_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+
+  function amapTile(url, opts) {
+    return L.tileLayer(url, Object.assign({
+      subdomains: AMAP_SUB, maxZoom: 18,
+      attribution: '© 高德地图'
+    }, opts || {}));
+  }
+
+  const amapStandard = amapTile(
+    'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'
+  );
+  const amapSatellite = amapTile(
+    'https://webst0{s}.is.autonavi.com/appmaptile?style=6&x={x}&y={y}&z={z}'
+  );
+
+  const esriSatellite = L.tileLayer(ESRI_SAT_URL, {
+    maxZoom: 19,
+    attribution: 'Tiles © Esri — Source: Esri, i-cubed, USDA, USGS, AEX, GeoEye, Getmapping, Aerogrid, IGN, IGP, UPR-EGP'
+  });
+
+  const esriReference = L.tileLayer(ESRI_REF_URL, {
+    maxZoom: 19, zIndex: 2,
+    attribution: '© Esri'
+  });
+
+  /* =========================================================
+     4. 底图管理
+     ========================================================= */
+  const layerBtnsEl = document.getElementById('layerBtns');
+  let currentMode = 'auto';          // auto | standard | satellite | esri
+  let currentCoordSys = 'gcj02';     // gcj02 | wgs84
+  let activeLayers = [];
+
+  const MODES = {
+    auto:      { label: '自动',   coordSys: null },
+    standard:  { label: '标准',   coordSys: 'gcj02' },
+    satellite: { label: '卫星',   coordSys: 'gcj02' },
+    esri:      { label: 'Esri',   coordSys: 'wgs84' }
+  };
+
+  Object.keys(MODES).forEach(key => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.textContent = MODES[key].label;
+    btn.dataset.key = key;
+    if (key === 'auto') btn.classList.add('auto-badge');
+    btn.addEventListener('click', () => {
+      currentMode = key;
+      if (key !== 'auto') {
+        applyLayersForMode(key, map.getCenter());
+      } else {
+        // 切回自动：立刻根据当前中心判断一次
+        applyAutoLayers(map.getCenter());
+      }
+      highlightButtons();
+    });
+    layerBtnsEl.appendChild(btn);
+  });
+
+  function highlightButtons() {
+    Array.from(layerBtnsEl.children).forEach(b => {
+      b.classList.toggle('active', b.dataset.key === currentMode);
+    });
+  }
+
+  /** 根据模式确定实际要加载的 Leaflet 图层 */
+  function layersForMode(mode, center) {
+    if (mode === 'standard')  return { layers: [amapStandard],  coordSys: 'gcj02' };
+    if (mode === 'satellite') return { layers: [amapSatellite], coordSys: 'gcj02' };
+    if (mode === 'esri')      return { layers: [esriSatellite, esriReference], coordSys: 'wgs84' };
+
+    // auto：根据中心点是否在中国境外决定
+    const inChina = !outOfChina(center.lng, center.lat);
+    if (inChina) {
+      return { layers: [amapStandard], coordSys: 'gcj02' };
+    } else {
+      return { layers: [esriSatellite, esriReference], coordSys: 'wgs84' };
+    }
+  }
+
+  function applyLayersForMode(mode, center) {
+    const resolved = layersForMode(mode, center);
+
+    // 移除旧层
+    activeLayers.forEach(l => { if (map.hasLayer(l)) map.removeLayer(l); });
+
+    // 添加新层
+    activeLayers = resolved.layers.map(l => l.addTo(map));
+    currentCoordSys = resolved.coordSys;
+
+    // 同步最大缩放（取所有图层中的最小值）
+    const maxZ = Math.min.apply(null, activeLayers.map(l => l.options.maxZoom || 19));
+    map.setMaxZoom(maxZ);
+    if (map.getZoom() > maxZ) map.setZoom(maxZ);
+  }
+
+  function applyAutoLayers(center) {
+    if (currentMode === 'auto') {
+      applyLayersForMode('auto', center);
+    }
+  }
+
+  // 初始化：自动模式
+  applyLayersForMode('auto', map.getCenter());
+  highlightButtons();
+
+  /* =========================================================
+     5. 境外自动切换：moveend 时判断中心点
+     ========================================================= */
+  map.on('moveend', () => {
+    if (currentMode !== 'auto') return;
+
+    const center = map.getCenter();
+    const inChina = !outOfChina(center.lng, center.lat);
+
+    // 当前实际加载的坐标系
+    const needSys = inChina ? 'gcj02' : 'wgs84';
+    if (needSys !== currentCoordSys) {
+      applyLayersForMode('auto', center);
+    }
+  });
+
+  /* =========================================================
+     6. 状态栏
+     ========================================================= */
+  const statLat = document.getElementById('statLat');
+  const statLng = document.getElementById('statLng');
+  const statZoom = document.getElementById('statZoom');
+
+  const toDMS = (val, isLat) => {
+    const dir = val >= 0 ? (isLat ? 'N' : 'E') : (isLat ? 'S' : 'W');
+    return Math.abs(val).toFixed(4) + '° ' + dir;
+  };
+
+  map.on('mousemove', e => {
+    statLat.textContent = toDMS(e.latlng.lat, true);
+    statLng.textContent = toDMS(e.latlng.lng, false);
+  });
+  map.on('zoomend', () => { statZoom.textContent = map.getZoom(); });
+  statZoom.textContent = map.getZoom();
+
+  /* =========================================================
+     7. 搜索（Nominatim，WGS84）
+     ========================================================= */
+  const searchInput = document.getElementById('searchInput');
+  const searchBtn = document.getElementById('searchBtn');
+  const resultsEl = document.getElementById('results');
+
+  let searchMarker = null;
+  let searchToken = 0;
+
+  searchBtn.addEventListener('click', () => runSearch(searchInput.value));
+  searchInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); runSearch(searchInput.value); }
+    else if (e.key === 'Escape') { resultsEl.innerHTML = ''; searchInput.blur(); }
+  });
+
+  async function runSearch(rawQuery) {
+    const query = (rawQuery || '').trim();
+    if (!query) { searchInput.focus(); return; }
+
+    const token = ++searchToken;
+    resultsEl.innerHTML = '<div class="msg">正在搜索…</div>';
+
+    try {
+      const url = 'https://nominatim.openstreetmap.org/search'
+        + '?format=jsonv2&limit=6&accept-language=zh-CN,zh,en'
+        + '&q=' + encodeURIComponent(query);
+      const resp = await fetch(url);
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const data = await resp.json();
+      if (token !== searchToken) return;
+      renderResults(data);
+    } catch (err) {
+      if (token !== searchToken) return;
+      resultsEl.innerHTML = '<div class="msg err">搜索失败，请检查网络后重试</div>';
+    }
+  }
+
+  function renderResults(items) {
+    resultsEl.innerHTML = '';
+    if (!items || !items.length) {
+      resultsEl.innerHTML = '<div class="msg">没有找到相关地点，试试别的关键词</div>';
+      return;
+    }
+    items.forEach(item => {
+      const parts = String(item.display_name || '').split(',');
+      const title = (parts[0] || '').trim();
+      const sub = parts.slice(1, 3).join(',').trim();
+
+      const row = document.createElement('button');
+      row.type = 'button'; row.className = 'result';
+      row.innerHTML = '<span class="pin">📍</span>'
+        + '<span class="txt"><b></b><small></small></span>';
+      row.querySelector('b').textContent = title;
+      row.querySelector('small').textContent = sub;
+      row.addEventListener('click', () => goToPlace(item, title));
+      resultsEl.appendChild(row);
+    });
+  }
+
+  function goToPlace(item, title) {
+    const lat = parseFloat(item.lat);
+    const lon = parseFloat(item.lon);
+    const bb = item.boundingbox;
+
+    resultsEl.innerHTML = '';
+
+    // 搜索结果是 WGS84；根据当前坐标系决定是否转换
+    const centerLatLng = toMapLatLng(lon, lat);
+
+    if (bb && bb.length === 4) {
+      const sw = toMapLatLng(parseFloat(bb[2]), parseFloat(bb[0]));
+      const ne = toMapLatLng(parseFloat(bb[3]), parseFloat(bb[1]));
+      map.flyToBounds(L.latLngBounds([sw, ne]).pad(0.18), { duration: 1.3 });
+    } else {
+      map.flyTo(centerLatLng, 11, { duration: 1.3 });
+    }
+
+    if (searchMarker) map.removeLayer(searchMarker);
+    searchMarker = L.marker(centerLatLng).addTo(map);
+    searchMarker.bindPopup(
+      '<b>' + escapeHtml(title || '搜索结果') + '</b><br>'
+      + lat.toFixed(4) + ', ' + lon.toFixed(4)
+    );
+    setTimeout(() => { if (searchMarker) searchMarker.openPopup(); }, 1350);
+  }
+
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, c => ({
+      '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+    })[c]);
+  }
+
+  /* =========================================================
+     8. 定位 / 重置 / 全屏
+     ========================================================= */
+  document.getElementById('btnLocate').addEventListener('click', () => {
+    map.locate({ setView: false, maxZoom: 12, enableHighAccuracy: true });
+  });
+
+  map.on('locationfound', e => {
+    // GPS 是 WGS84；根据当前底图坐标系转换
+    const latlng = toMapLatLng(e.latlng.lng, e.latlng.lat);
+    map.flyTo(latlng, 13, { duration: 1.1 });
+
+    L.circle(latlng, {
+      radius: e.accuracy, color: '#4f9cff', weight: 1,
+      fillColor: '#4f9cff', fillOpacity: 0.12
+    }).addTo(map);
+
+    L.marker(latlng).addTo(map)
+      .bindPopup('你大概在这个位置（精度约 ' + Math.round(e.accuracy) + ' 米）')
+      .openPopup();
+  });
+
+  map.on('locationerror', () => {
+    alert('无法获取位置信息。\n请确认浏览器已授予定位权限，且页面通过 HTTPS 或 localhost 访问。');
+  });
+
+  document.getElementById('btnReset').addEventListener('click', () => {
+    map.flyTo([22, 12], 2, { duration: 1.1 });
+    if (searchMarker) { map.removeLayer(searchMarker); searchMarker = null; }
+  });
+
+  const btnFull = document.getElementById('btnFull');
+  btnFull.addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+      (document.documentElement.requestFullscreen
+        || document.documentElement.webkitRequestFullscreen || function(){}).call(document.documentElement);
+    } else {
+      (document.exitFullscreen || document.webkitExitFullscreen || function(){}).call(document);
+    }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    btnFull.textContent = document.fullscreenElement ? '⛶ 退出' : '⛶ 全屏';
+    setTimeout(() => map.invalidateSize(), 120);
+  });
+
+  /* =========================================================
+     9. 细节优化
+     ========================================================= */
+  window.addEventListener('resize', () => map.invalidateSize());
+
+  document.addEventListener('keydown', e => {
+    if (document.activeElement === searchInput) return;
+    switch (e.key) {
+      case '+': case '=': map.zoomIn(); break;
+      case '-': case '_': map.zoomOut(); break;
+      case 'ArrowUp': map.panBy([0, -120]); break;
+      case 'ArrowDown': map.panBy([0, 120]); break;
+      case 'ArrowLeft': map.panBy([-160, 0]); break;
+      case 'ArrowRight': map.panBy([160, 0]); break;
+    }
+  });
+
+  document.getElementById('map').addEventListener('mouseleave', () => {
+    statLat.textContent = '--'; statLng.textContent = '--';
+  });
+
+})();
+</script>
+</body>
+</html>
