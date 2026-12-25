@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Balloon Guard</title>
+<style>
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#0a0e1a;}
+  body{font-family:"PingFang SC","Microsoft YaHei",system-ui,-apple-system,sans-serif;user-select:none;-webkit-user-select:none;}
+  #c{
+    position:fixed;top:0;left:0;
+    width:100%;height:100%;
+    display:block;
+    touch-action:none;cursor:crosshair;
+  }
+  #hud{position:fixed;top:0;left:0;right:0;padding:14px 18px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;font-size:13px;color:#9fb6d4;letter-spacing:.5px;}
+  .hud-item{display:flex;align-items:center;gap:8px;background:rgba(15,22,40,.65);border:1px solid rgba(90,150,220,.18);border-radius:10px;padding:7px 12px;backdrop-filter:blur(6px);}
+  #score{font-size:18px;font-weight:700;color:#7ef0ff;font-variant-numeric:tabular-nums;min-width:48px;text-align:right;}
+  #inkWrap{width:150px;height:7px;border-radius:4px;background:rgba(255,255,255,.09);overflow:hidden;}
+  #inkBar{height:100%;width:100%;background:#4de0ff;border-radius:4px;transition:background .2s linear;}
+
+  /* 作弊状态徽标 */
+  #cheatBadge{
+    position:fixed;top:14px;left:50%;transform:translateX(-50%);
+    display:none;align-items:center;gap:8px;
+    padding:7px 14px;border-radius:10px;
+    background:rgba(20,60,100,.78);
+    border:1px solid rgba(126,240,255,.45);
+    color:#7ef0ff;font-size:12px;font-weight:700;letter-spacing:2px;
+    box-shadow:0 0 26px rgba(80,200,255,.4);
+    backdrop-filter:blur(6px);
+    pointer-events:none;z-index:10;
+  }
+  #cheatBadge .dot{
+    width:7px;height:7px;border-radius:50%;background:#7ef0ff;
+    box-shadow:0 0 10px #7ef0ff;
+    animation:cheatPulse 1s ease-in-out infinite;
+  }
+  @keyframes cheatPulse{
+    0%,100%{opacity:1;transform:scale(1);}
+    50%{opacity:.35;transform:scale(.65);}
+  }
+
+  /* 秘籍提示 */
+  #cheatToast{
+    position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
+    font-size:clamp(18px,3.4vw,30px);font-weight:800;letter-spacing:8px;
+    color:#d8f8ff;text-shadow:0 0 26px rgba(90,220,255,.9),0 0 60px rgba(60,150,255,.5);
+    opacity:0;pointer-events:none;transition:opacity .35s;z-index:20;white-space:nowrap;
+  }
+  #cheatToast.show{opacity:1;}
+
+  #overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 40%,rgba(20,30,55,.72),rgba(6,9,18,.95));
+    opacity:0;pointer-events:none;transition:opacity .35s;text-align:center;padding:24px;}
+  #overlay.show{opacity:1;pointer-events:auto;}
+  #overlay h1{font-size:clamp(28px,6vw,48px);margin:0 0 10px;color:#eaf6ff;letter-spacing:6px;font-weight:800;
+    text-shadow:0 0 30px rgba(110,230,255,.45);}
+  #overlay h1 span{color:#ff6d8c;text-shadow:0 0 30px rgba(255,109,140,.6);}
+  #overlay p{margin:6px 0;color:#8fa8c8;font-size:14px;line-height:1.7;max-width:420px;}
+  #overlay .big{font-size:34px;color:#7ef0ff;font-weight:800;margin:14px 0 4px;font-variant-numeric:tabular-nums;}
+  #overlay .small{font-size:12px;color:#5f7694;}
+  #startBtn{margin-top:26px;padding:13px 42px;font-size:15px;font-weight:700;letter-spacing:3px;
+    color:#04121a;background:linear-gradient(135deg,#7ef0ff,#4de0ff);border:none;border-radius:12px;
+    cursor:pointer;box-shadow:0 0 30px rgba(90,220,255,.4);transition:transform .15s,box-shadow .15s;font-family:inherit;}
+  #startBtn:hover{transform:translateY(-2px);box-shadow:0 6px 40px rgba(90,220,255,.6);}
+  #startBtn:active{transform:translateY(0);}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<div id="hud">
+  <div class="hud-item">
+    <span>存活</span><span id="score">0.0</span><span>秒</span>
+  </div>
+  <div class="hud-item">
+    <span>墨水</span>
+    <div id="inkWrap"><div id="inkBar"></div></div>
+  </div>
+</div>
+
+<div id="cheatBadge">
+  <span class="dot"></span>
+  <span id="cheatLabel">时间减缓</span>
+</div>
+
+<div id="cheatToast"></div>
+
+<div id="overlay" class="show">
+  <h1>保护<span>气球</span></h1>
+  <p>按住鼠标拖动，画出发光的<strong style="color:#7ef0ff">护盾线</strong>，挡住从天而降的针。</p>
+  <p>气球会随风飘荡，线条会逐渐消散，墨水也有限——<br>祝你好运。（听说按AABB有事发生）</p>
+  <button id="startBtn">开始游戏</button>
+</div>
+
+<script>
+(function(){
+'use strict';
+
+/* ============================================================
+   配置
+============================================================ */
+const CFG = {
+  balloonR      : 22,
+  inkMax        : 1000,
+  inkRegen      : 55,
+  gravity       : 900,
+  springK       : 2.6,
+  springDamp    : 0.85,
+  lineR         : 3,
+  needleR       : 4,
+  safeGap       : 58,
+  minSegLen     : 5,
+  lineLife      : 20,
+  maxLines      : 700,
+  maxParticles  : 420
+};
+
+const canvas = document.getElementById('c');
+const ctx    = canvas.getContext('2d');
+const overlay   = document.getElementById('overlay');
+const startBtn  = document.getElementById('startBtn');
+const hudScore  = document.getElementById('score');
+const inkBar    = document.getElementById('inkBar');
+const cheatBadge = document.getElementById('cheatBadge');
+const cheatLabel = document.getElementById('cheatLabel');
+const cheatToast = document.getElementById('cheatToast');
+
+let W = 0, H = 0, DPR = 1;
+
+/* ============================================================
+   全局状态
+============================================================ */
+const state = {
+  running : false,
+  over    : false,
+  time    : 0,
+  ink     : CFG.inkMax,
+  balloon : null,
+  needles : [],
+  lines   : [],
+  particles: [],
+  spawnTimer: 0
+};
+
+let terrain = [];
+let stars   = [];
+let bgGrad  = null;
+let shake   = 0;
+
+/* ============================================================
+   作弊系统（Konami Code）
+============================================================ */
+const cheat = {
+  unlocked   : false,
+  mode       : 0,      // 0 = 正常, 1 = 时间减缓, 2 = 时间停止
+  timeScale  : 1,      // 当前平滑时间流速
+  targetScale: 1,      // 目标时间流速
+  pulse      : 0       // 边框脉冲
+};
+
+const KONAMI = [
+  'KeyA','KeyA',
+  'KeyB','KeyB'
+];
+let konamiIdx = 0;
+
+function normKey(e){
+  if(e.code) return e.code;
+  const k = e.key;
+  if(k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') return k;
+  if(k && k.length === 1){
+    const c = k.toUpperCase();
+    if(c >= 'A' && c <= 'Z') return 'Key' + c;
+  }
+  return k;
+}
+
+window.addEventListener('keydown', function(e){
+  const key = normKey(e);
+  if(key === KONAMI[konamiIdx]){
+    konamiIdx++;
+    if(konamiIdx >= KONAMI.length){
+      konamiIdx = 0;
+      onKonami();
+    }
+  } else {
+    konamiIdx = (key === KONAMI[0]) ? 1 : 0;
+  }
+});
+
+function onKonami(){
+  if(!cheat.unlocked){
+    cheat.unlocked = true;
+    cheat.mode = 1;                 // 首次解锁 → 慢动作
+  } else {
+    cheat.mode = (cheat.mode + 1) % 3;  // 慢动作 → 停止 → 关闭 → ...
+  }
+  applyCheatMode();
+}
+
+function applyCheatMode(){
+  cheat.targetScale = cheat.mode === 0 ? 1 : (cheat.mode === 1 ? 0.10 : 0);
+  cheat.pulse = 1;
+  updateCheatBadge();
+
+  const text = cheat.mode === 0 ? 'CHEAT OFF'
+             : (cheat.mode === 1 ? 'CHEAT · SLOW MOTION' : 'CHEAT · TIME STOP');
+  showToast(text);
+}
+
+function updateCheatBadge(){
+  if(cheat.mode === 0){
+    cheatBadge.style.display = 'none';
+  } else {
+    cheatBadge.style.display = 'flex';
+    cheatLabel.textContent = cheat.mode === 1 ? '时间减缓' : '时间停止';
+  }
+}
+
+function showToast(text){
+  cheatToast.textContent = text;
+  cheatToast.classList.add('show');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(function(){
+    cheatToast.classList.remove('show');
+  }, 1200);
+}
+
+/* ============================================================
+   工具
+============================================================ */
+function makeSeg(ax, ay, bx, by, r){
+  return {
+    a:{x:ax,y:ay}, b:{x:bx,y:by}, r:r,
+    minX:Math.min(ax,bx), maxX:Math.max(ax,bx),
+    minY:Math.min(ay,by), maxY:Math.max(ay,by)
+  };
+}
+
+function resolveCircleSegment(obj, r, seg, restitution){
+  if(obj.x < seg.minX - r - seg.r - 2 || obj.x > seg.maxX + r + seg.r + 2 ||
+     obj.y < seg.minY - r - seg.r - 2 || obj.y > seg.maxY + r + seg.r + 2) return false;
+
+  const a = seg.a, b = seg.b, segR = seg.r;
+  const abx = b.x - a.x, aby = b.y - a.y;
+  const L2  = abx*abx + aby*aby;
+  let t = 0;
+  if(L2 > 1e-9){
+    t = ((obj.x-a.x)*abx + (obj.y-a.y)*aby) / L2;
+    if(t < 0) t = 0; else if(t > 1) t = 1;
+  }
+  const px = a.x + abx*t, py = a.y + aby*t;
+  let dx = obj.x - px, dy = obj.y - py;
+  let d  = Math.hypot(dx, dy);
+  const minD = r + segR;
+  if(d >= minD) return false;
+
+  if(d < 1e-6){ dx = 0; dy = -1; d = 1; }
+  const nx = dx/d, ny = dy/d;
+  const pen = minD - d;
+
+  obj.x += nx * pen;
+  obj.y += ny * pen;
+
+  const vn = obj.vx*nx + obj.vy*ny;
+  if(vn < 0){
+    obj.vx -= (1 + restitution) * vn * nx;
+    obj.vy -= (1 + restitution) * vn * ny;
+    const tx = -ny, ty = nx;
+    const vt = obj.vx*tx + obj.vy*ty;
+    obj.vx -= vt * 0.05 * tx;
+    obj.vy -= vt * 0.05 * ty;
+  }
+  return true;
+}
+
+/* ============================================================
+   地形 / 背景
+============================================================ */
+function buildTerrain(){
+  terrain = [];
+  const pad = 600;
+  terrain.push(makeSeg(0, -pad, 0, H + pad, 0));
+  terrain.push(makeSeg(W, -pad, W, H + pad, 0));
+
+  const by = H * 0.74;
+  const bw = Math.min(150, W * 0.16);
+  terrain.push(makeSeg(W*0.16, by + 34, W*0.16 + bw, by - 34, 6));
+  terrain.push(makeSeg(W*0.84, by + 34, W*0.84 - bw, by - 34, 6));
+}
+
+function buildBg(){
+  bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+  bgGrad.addColorStop(0,   '#080d1a');
+  bgGrad.addColorStop(0.5, '#0d1426');
+  bgGrad.addColorStop(1,   '#141c33');
+
+  stars = [];
+  const n = Math.round((W*H) / 14000);
+  for(let i = 0; i < n; i++){
+    stars.push({
+      x: Math.random()*W,
+      y: Math.random()*H,
+      s: Math.random()*1.6 + 0.4,
+      a: Math.random()*0.5 + 0.15
+    });
+  }
+}
+
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth;
+  H = window.innerHeight;
+
+  canvas.width  = Math.round(W * DPR);
+  canvas.height = Math.round(H * DPR);
+  canvas.style.width  = W + 'px';
+  canvas.style.height = H + 'px';
+
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  buildTerrain();
+  buildBg();
+
+  if(state.balloon){
+    state.balloon.x = Math.max(state.balloon.r, Math.min(W - state.balloon.r, state.balloon.x));
+    state.balloon.y = Math.max(state.balloon.r, Math.min(H - state.balloon.r, state.balloon.y));
+  }
+}
+
+/* ============================================================
+   风
+============================================================ */
+function windAt(t){
+  return {
+    x: 260*Math.sin(t*0.43) + 140*Math.sin(t*1.17 + 1.9) + 70*Math.sin(t*2.71 + 0.4),
+    y: 200*Math.sin(t*0.61 + 2.2) + 110*Math.sin(t*1.53 + 0.8)
+  };
+}
+
+/* ============================================================
+   游戏流程
+============================================================ */
+function startGame(){
+  state.running  = true;
+  state.over     = false;
+  state.time     = 0;
+  state.ink      = CFG.inkMax;
+  state.needles  = [];
+  state.lines    = [];
+  state.particles= [];
+  state.spawnTimer = 1.4;
+  state.balloon = {
+    x: W*0.5, y: H*0.45,
+    vx: (Math.random()-0.5)*80,
+    vy: (Math.random()-0.5)*80,
+    r: CFG.balloonR
+  };
+  shake = 0;
+
+  // 重新开始时恢复正常时间流速（作弊仍保持已解锁）
+  cheat.mode = 0;
+  cheat.targetScale = 1;
+  cheat.timeScale = 1;
+  cheat.pulse = 0;
+  updateCheatBadge();
+
+  overlay.classList.remove('show');
+  lastT = 0; acc = 0;
+}
+
+function showGameOver(){
+  overlay.classList.add('show');
+  overlay.innerHTML =
+    '<h1>气球<span>爆了</span></h1>' +
+    '<div class="big">' + state.time.toFixed(1) + ' 秒</div>' +
+    '<p class="small">存活时间</p>' +
+    '<p style="margin-top:18px">气球的命运，掌握在你的笔下。</p>' +
+    '<button id="startBtn">再来一次</button>';
+  document.getElementById('startBtn').addEventListener('click', startGame);
+}
+
+function explode(){
+  if(state.over) return;
+  state.over = true;
+  state.running = false;
+  const b = state.balloon;
+  if(b){
+    for(let i = 0; i < 46; i++){
+      const a  = Math.random() * Math.PI * 2;
+      const sp = 70 + Math.random() * 340;
+      state.particles.push({
+        x: b.x + (Math.random()-0.5)*10,
+        y: b.y + (Math.random()-0.5)*10,
+        vx: Math.cos(a)*sp,
+        vy: Math.sin(a)*sp,
+        life: 0.7 + Math.random()*0.9,
+        maxLife: 1.6,
+        size: 2 + Math.random()*5,
+        color: Math.random() < 0.5 ? '#ff6d8c' : '#ffd0dc',
+        grav: 320
+      });
+    }
+  }
+  state.balloon = null;
+  shake = 14;
+  setTimeout(showGameOver, 750);
+}
+
+/* ============================================================
+   生成针
+============================================================ */
+function spawnNeedle(){
+  const margin = 46;
+  const x = margin + Math.random() * Math.max(1, W - margin*2);
+  const speedFactor = 1 + Math.min(state.time * 0.022, 1.6);
+  state.needles.push({
+    x: x,
+    y: -24,
+    vx: (Math.random() - 0.5) * 190,
+    vy: (70 + Math.random() * 160) * speedFactor,
+    r: CFG.needleR
+  });
+}
+
+function spawnInterval(){
+  return Math.max(0.42, 1.9 - state.time * 0.032);
+}
+
+/* ============================================================
+   物理步进
+   dt     : 缩放后的物理时间（受作弊时间流速影响）
+   realDt : 真实时间（用于墨水恢复等不受时间减缓影响的部分）
+============================================================ */
+function step(dt, realDt){
+  const s = state;
+
+  if(s.running && !s.over){
+    s.time += dt;
+
+    // 墨水按真实时间恢复，时间停止时也能慢慢攒墨
+    s.ink = Math.min(CFG.inkMax, s.ink + CFG.inkRegen * realDt);
+
+    const b = s.balloon;
+    if(b){
+      const cx = W * 0.5, cy = H * 0.45;
+      const w  = windAt(s.time);
+      const ax = -CFG.springK * (b.x - cx) - CFG.springDamp * b.vx + w.x;
+      const ay = -CFG.springK * (b.y - cy) - CFG.springDamp * b.vy + w.y;
+      b.vx += ax * dt;
+      b.vy += ay * dt;
+      b.x  += b.vx * dt;
+      b.y  += b.vy * dt;
+
+      for(let i = 0; i < terrain.length; i++) resolveCircleSegment(b, b.r, terrain[i], 0.45);
+      for(let i = 0; i < s.lines.length; i++) resolveCircleSegment(b, b.r, s.lines[i], 0.30);
+
+      if(b.x < b.r){ b.x = b.r; b.vx = Math.abs(b.vx) * 0.5; }
+      if(b.x > W - b.r){ b.x = W - b.r; b.vx = -Math.abs(b.vx) * 0.5; }
+      if(b.y < b.r){ b.y = b.r; b.vy = Math.abs(b.vy) * 0.5; }
+      if(b.y > H - b.r){ b.y = H - b.r; b.vy = -Math.abs(b.vy) * 0.5; }
+    }
+
+    s.spawnTimer -= dt;
+    if(s.spawnTimer <= 0){
+      spawnNeedle();
+      s.spawnTimer = spawnInterval();
+    }
+  }
+
+  const g = CFG.gravity;
+  for(let i = s.needles.length - 1; i >= 0; i--){
+    const n = s.needles[i];
+    n.vy += g * dt;
+    n.vx *= (1 - 0.12 * dt);
+    n.x += n.vx * dt;
+    n.y += n.vy * dt;
+
+    for(let j = 0; j < terrain.length; j++) resolveCircleSegment(n, n.r, terrain[j], 0.58);
+    for(let j = 0; j < s.lines.length; j++) resolveCircleSegment(n, n.r, s.lines[j], 0.60);
+
+    if(!s.over && s.balloon){
+      const b  = s.balloon;
+      const dx = n.x - b.x, dy = n.y - b.y;
+      const rr = b.r + n.r;
+      if(dx*dx + dy*dy < rr*rr){
+        explode();
+      }
+    }
+
+    if(n.y > H + 90 || n.x < -120 || n.x > W + 120){
+      s.needles.splice(i, 1);
+    }
+  }
+
+  for(let i = s.particles.length - 1; i >= 0; i--){
+    const p = s.particles[i];
+    p.vy += (p.grav || 0) * dt;
+    p.vx *= (1 - 1.2 * dt);
+    p.vy *= (1 - 1.2 * dt);
+    p.x  += p.vx * dt;
+    p.y  += p.vy * dt;
+    p.life -= dt;
+    if(p.life <= 0) s.particles.splice(i, 1);
+  }
+}
+
+/* ============================================================
+   渲染
+============================================================ */
+function render(){
+  ctx.save();
+  if(shake > 0.5){
+    ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
+    shake *= 0.88;
+  } else {
+    shake = 0;
+  }
+
+  drawBackground();
+  drawTerrain();
+  drawLines();
+  for(let i = 0; i < state.needles.length; i++) drawNeedle(state.needles[i]);
+  if(state.balloon && !state.over) drawBalloon(state.balloon);
+  drawParticles();
+
+  ctx.restore();
+
+  drawCheatOverlay();
+}
+
+function drawBackground(){
+  ctx.fillStyle = bgGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  for(let i = 0; i < stars.length; i++){
+    const s = stars[i];
+    ctx.globalAlpha = s.a;
+    ctx.fillStyle = '#cfe8ff';
+    ctx.fillRect(s.x, s.y, s.s, s.s);
+  }
+  ctx.globalAlpha = 1;
+
+  const rg = ctx.createRadialGradient(W*0.5, H*0.45, 0, W*0.5, H*0.45, Math.max(W,H)*0.55);
+  rg.addColorStop(0, 'rgba(70,130,200,0.09)');
+  rg.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, W, H);
+}
+
+function drawTerrain(){
+  ctx.lineCap = 'round';
+  for(let i = 0; i < terrain.length; i++){
+    const t = terrain[i];
+    ctx.beginPath();
+    ctx.moveTo(t.a.x, t.a.y);
+    ctx.lineTo(t.b.x, t.b.y);
+    ctx.lineWidth = t.r * 2 + 3;
+    ctx.strokeStyle = 'rgba(70,95,140,0.55)';
+    ctx.stroke();
+    ctx.lineWidth = t.r * 2;
+    ctx.strokeStyle = '#22304d';
+    ctx.stroke();
+  }
+}
+
+function drawLines(){
+  const lines = state.lines;
+  if(!lines.length) return;
+
+  const b0 = [], b1 = [], b2 = [];
+  for(let i = 0; i < lines.length; i++){
+    const l   = lines[i];
+    const rem = l.expire - state.time;
+    if(rem > 5)      b0.push(l);
+    else if(rem > 2) b1.push(l);
+    else             b2.push(l);
+  }
+
+  ctx.lineCap  = 'round';
+  ctx.lineJoin = 'round';
+
+  const paint = (arr, alpha) => {
+    if(!arr.length) return;
+    ctx.globalAlpha = alpha;
+    ctx.beginPath();
+    for(let i = 0; i < arr.length; i++){
+      ctx.moveTo(arr[i].a.x, arr[i].a.y);
+      ctx.lineTo(arr[i].b.x, arr[i].b.y);
+    }
+    ctx.strokeStyle = 'rgba(80,220,255,0.16)';
+    ctx.lineWidth = 16;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(120,240,255,0.5)';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.strokeStyle = '#d3fbff';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+  };
+
+  paint(b0, 1);
+  paint(b1, 0.55);
+  paint(b2, 0.20);
+  ctx.globalAlpha = 1;
+}
+
+function drawNeedle(n){
+  const ang = Math.atan2(n.vy, n.vx);
+  ctx.save();
+  ctx.translate(n.x, n.y);
+  ctx.rotate(ang);
+
+  ctx.shadowColor = 'rgba(190,220,255,0.75)';
+  ctx.shadowBlur = 10;
+
+  const grad = ctx.createLinearGradient(-11, 0, 11, 0);
+  grad.addColorStop(0,   '#8fa4bd');
+  grad.addColorStop(0.5, '#f2f8ff');
+  grad.addColorStop(1,   '#c3d4e8');
+  ctx.strokeStyle = grad;
+  ctx.lineWidth = 2.6;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-11, 0);
+  ctx.lineTo(11, 0);
+  ctx.stroke();
+
+  ctx.shadowBlur = 0;
+  ctx.beginPath();
+  ctx.arc(-11, 0, 2.6, 0, Math.PI*2);
+  ctx.strokeStyle = '#7d93ad';
+  ctx.lineWidth = 1.8;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(11, 0, 1.4, 0, Math.PI*2);
+  ctx.fillStyle = '#ffffff';
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawBalloon(b){
+  const {x, y, r} = b;
+
+  ctx.save();
+  ctx.shadowColor = 'rgba(255,90,130,0.85)';
+  ctx.shadowBlur  = 34;
+
+  const g = ctx.createRadialGradient(x - r*0.35, y - r*0.42, r*0.08, x, y, r*1.18);
+  g.addColorStop(0,    '#ffe3ea');
+  g.addColorStop(0.35, '#ff8fa8');
+  g.addColorStop(0.75, '#ff4f76');
+  g.addColorStop(1,    '#b8123f');
+
+  ctx.beginPath();
+  ctx.ellipse(x, y, r*0.94, r*1.06, 0, 0, Math.PI*2);
+  ctx.fillStyle = g;
+  ctx.fill();
+  ctx.restore();
+
+  ctx.beginPath();
+  ctx.ellipse(x - r*0.36, y - r*0.40, r*0.20, r*0.28, -0.7, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(255,255,255,0.78)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.arc(x + r*0.35, y + r*0.18, r*0.10, 0, Math.PI*2);
+  ctx.fillStyle = 'rgba(255,255,255,0.30)';
+  ctx.fill();
+
+  ctx.beginPath();
+  ctx.moveTo(x - 5, y + r*1.02);
+  ctx.lineTo(x + 5, y + r*1.02);
+  ctx.lineTo(x,     y + r*1.02 + 9);
+  ctx.closePath();
+  ctx.fillStyle = '#b8123f';
+  ctx.fill();
+}
+
+function drawParticles(){
+  for(let i = 0; i < state.particles.length; i++){
+    const p = state.particles[i];
+    const a = Math.max(0, p.life / p.maxLife);
+    ctx.globalAlpha = a;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.size * (0.4 + a*0.6), 0, Math.PI*2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ============================================================
+   作弊视觉叠加
+============================================================ */
+function drawCheatOverlay(){
+  const amount = 1 - cheat.timeScale;   // 0 = 正常，1 = 完全停止
+  if(amount < 0.02) return;
+
+  const stopness = Math.min(1, amount * 2);
+
+  // 扫描线
+  ctx.save();
+  ctx.globalAlpha = 0.05 * stopness;
+  ctx.fillStyle = '#7ef0ff';
+  const off = (performance.now() * 0.03) % 4;
+  for(let y = off; y < H; y += 4){
+    ctx.fillRect(0, y, W, 1);
+  }
+  ctx.restore();
+
+  // 边缘暗角
+  const rg = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.30, W/2, H/2, Math.max(W,H)*0.78);
+  rg.addColorStop(0, 'rgba(0,0,0,0)');
+  rg.addColorStop(1, `rgba(90,180,255,${0.20 * stopness})`);
+  ctx.fillStyle = rg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 触发瞬间的边框脉冲
+  if(cheat.pulse > 0.01){
+    ctx.strokeStyle = `rgba(126,240,255,${0.6 * cheat.pulse})`;
+    ctx.lineWidth = 4 + 20 * cheat.pulse;
+    ctx.strokeRect(2, 2, W - 4, H - 4);
+  }
+}
+
+/* ============================================================
+   输入：画线
+============================================================ */
+let drawing   = false;
+let lastPt    = null;
+
+function getPos(e){
+  const r = canvas.getBoundingClientRect();
+  const rw = r.width  || 1;
+  const rh = r.height || 1;
+  return {
+    x: (e.clientX - r.left) * (W / rw),
+    y: (e.clientY - r.top ) * (H / rh)
+  };
+}
+
+function canPlace(mx, my){
+  const b = state.balloon;
+  if(!b) return true;
+  const dx = mx - b.x, dy = my - b.y;
+  const safe = b.r + CFG.safeGap;
+  return dx*dx + dy*dy > safe*safe;
+}
+
+function pointerDown(e){
+  if(state.over || !state.running) return;
+  drawing = true;
+  lastPt  = getPos(e);
+  try{ canvas.setPointerCapture(e.pointerId); }catch(err){}
+}
+
+function pointerMove(e){
+  if(!drawing || !state.running || state.over) return;
+  const p = getPos(e);
+  const dx = p.x - lastPt.x;
+  const dy = p.y - lastPt.y;
+  const d  = Math.hypot(dx, dy);
+  if(d < CFG.minSegLen) return;
+
+  if(state.ink < d){ drawing = false; return; }
+
+  const mx = (p.x + lastPt.x) * 0.5;
+  const my = (p.y + lastPt.y) * 0.5;
+
+  if(!canPlace(mx, my)){
+    lastPt = p;
+    return;
+  }
+
+  state.lines.push({
+    a: {x: lastPt.x, y: lastPt.y},
+    b: {x: p.x,      y: p.y},
+    r: CFG.lineR,
+    minX: Math.min(lastPt.x, p.x),
+    maxX: Math.max(lastPt.x, p.x),
+    minY: Math.min(lastPt.y, p.y),
+    maxY: Math.max(lastPt.y, p.y),
+    expire: state.time + CFG.lineLife
+  });
+
+  state.ink -= d;
+  lastPt = p;
+
+  if(state.lines.length > CFG.maxLines) state.lines.shift();
+}
+
+function pointerUp(){
+  drawing = false;
+  lastPt  = null;
+}
+
+canvas.addEventListener('pointerdown', pointerDown);
+canvas.addEventListener('pointermove', pointerMove);
+canvas.addEventListener('pointerup',   pointerUp);
+canvas.addEventListener('pointercancel', pointerUp);
+canvas.addEventListener('pointerleave',  pointerUp);
+
+/* ============================================================
+   HUD
+============================================================ */
+let hudAcc = 0;
+function updateHUD(dt){
+  hudAcc += dt;
+  if(hudAcc < 0.06) return;
+  hudAcc = 0;
+
+  hudScore.textContent = state.time.toFixed(1);
+
+  const pct = Math.max(0, Math.min(1, state.ink / CFG.inkMax));
+  inkBar.style.width = (pct * 100).toFixed(1) + '%';
+  inkBar.style.background = pct < 0.18 ? '#ff5a7a' : (pct < 0.45 ? '#ffc24d' : '#4de0ff');
+}
+
+/* ============================================================
+   主循环
+============================================================ */
+const FIXED = 1/240;
+let lastT = 0, acc = 0;
+
+function frame(t){
+  requestAnimationFrame(frame);
+
+  if(!lastT) lastT = t;
+  let dt = (t - lastT) / 1000;
+  lastT = t;
+  if(dt > 0.06) dt = 0.06;
+
+  // 平滑时间流速
+  const k = 1 - Math.exp(-dt * 7);
+  cheat.timeScale += (cheat.targetScale - cheat.timeScale) * k;
+  if(Math.abs(cheat.targetScale - cheat.timeScale) < 0.0005){
+    cheat.timeScale = cheat.targetScale;
+  }
+
+  // 边框脉冲衰减
+  if(cheat.pulse > 0.005){
+    cheat.pulse *= Math.exp(-dt * 4);
+  } else {
+    cheat.pulse = 0;
+  }
+
+  if(cheat.timeScale < 0.001){
+    // 时间完全停止：只恢复墨水，物理与计时全部冻结
+    acc = 0;
+    if(state.running && !state.over){
+      state.ink = Math.min(CFG.inkMax, state.ink + CFG.inkRegen * dt);
+    }
+  } else {
+    acc += dt;
+    let n = 0;
+    while(acc >= FIXED && n < 16){
+      step(FIXED * cheat.timeScale, FIXED);
+      acc -= FIXED;
+      n++;
+    }
+    if(n >= 16) acc = 0;
+  }
+
+  // 清理过期线条
+  if(state.running && state.lines.length){
+    const now = state.time;
+    state.lines = state.lines.filter(l => l.expire > now);
+  }
+
+  render();
+  updateHUD(dt);
+}
+
+/* ============================================================
+   启动
+============================================================ */
+window.addEventListener('resize', resize);
+
+function init(){
+  resize();
+
+  state.balloon = {
+    x: W*0.5, y: H*0.45,
+    vx: 0, vy: 0, r: CFG.balloonR
+  };
+
+  startBtn.addEventListener('click', startGame);
+
+  requestAnimationFrame(frame);
+}
+
+init();
+
+})();
+</script>
+</body>
+</html>
